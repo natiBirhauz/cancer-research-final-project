@@ -233,8 +233,8 @@ def build_illustration_svg(lang='en'):
         m_zero = "Zero sign contradictions allowed"
 
     return f"""
-    <div style="background:#FFFFFF; border:1px solid #CBD5E1; border-radius:10px; padding:14px; margin:14px 0; text-align:center;">
-      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 275" width="100%" style="max-width:980px; height:auto; font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;">
+    <div style="background:#FFFFFF; border:1px solid #CBD5E1; border-radius:10px; padding:14px; margin:14px 0; text-align:center; direction:ltr !important;">
+      <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 980 275" width="100%" direction="ltr" style="max-width:980px; height:auto; direction:ltr !important; unicode-bidi:isolate; font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;">
         <defs>
           <marker id="arr" viewBox="0 0 10 10" refX="6" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
             <path d="M 0 1 L 10 5 L 0 9 z" fill="#2563EB"/>
