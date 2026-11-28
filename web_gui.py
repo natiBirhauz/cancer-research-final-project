@@ -383,10 +383,10 @@ def get_step1_guide_html(lang='en'):
 
                     <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                         <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#475569;">
-                            3. מנוע כרייה מותאם גודל (Scalable Dual-Mode Mining Engine)
+                            3. מנוע כריית חתימות מותאם עומס חישובי (Adaptive Mining Engine)
                         </h4>
                         <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                            עבור פאנלים קטנים, המערכת סורקת קומבינטורית את כל תתי-הקבוצות בטווח האורכים המוגדר. עבור מערכות מרובות סמנים (מאות עד 20,000+ גנים ואורך חתימה של 1,000+), המערכת מפעילה כריית חיתוכים זוגיים עקבי-סימן בסיבוכיות פולינומית מהירה (במקום סריקה קומבינטורית נאיבית שאינה ישימה), ומזהה חתימות משותפות בשניות.
+                            המשתמש שולט במצב הכרייה: <strong>Auto</strong> (חישוב מדויק של העומס הקומבינטורי &Sigma;C(|G|, k); אם המרחב הוא עד מיליון צירופים מתבצעת מנייה מלאה, ובמערכות ענק של אלפי גנים המערכת עוברת אוטומטית לכריית חיתוכים כדי למנוע קריסת זיכרון), <strong>Force Exact Combinatorial</strong> (כפיית מנייה קומבינטורית מלאה), או <strong>Force Fast Intersection Mining</strong> (כפיית כריית חיתוכים מהירה עקבית-סימן).
                         </p>
                     </div>
 
@@ -481,10 +481,10 @@ def get_step1_guide_html(lang='en'):
 
                 <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                     <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#475569;">
-                        3. Scalable Dual-Mode Mining Engine (Compact Panels to 20,000+ Genes)
+                        3. Adaptive Mining Engine (Exact Combinatorics vs Fast Intersection)
                     </h4>
                     <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                        For compact panels, exact combinatorial subset enumeration is performed. For large-scale panels (hundreds to 20,000+ genes and signature lengths of 1,000+), the engine automatically engages sign-consistent pairwise and cluster intersection mining in polynomial time, uncovering large shared modules without combinatorial bottleneck.
+                        User-controllable mining mode: <strong>Auto</strong> (computes exact combinatorial load &Sigma;C(|G|, k); performs exact exhaustive enumeration if &le;1,000,000 subsets, and smoothly engages sign-consistent intersection mining on high-dimensional omics to prevent memory freeze), <strong>Force Exact Combinatorial</strong> (exhaustive subset mining), or <strong>Force Fast Intersection Mining</strong> (fast pairwise concordant intersection mining).
                     </p>
                 </div>
 
@@ -540,18 +540,20 @@ def get_step1_guide_html(lang='en'):
 
 
 def get_param_headers_html(lang='en'):
-    """Returns 4 HTML labels with ⓘ hover tooltips for the Execution Parameters."""
+    """Returns HTML labels with ⓘ hover tooltips for the Execution Parameters."""
     if lang == 'he':
         p1 = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מינימלי (Min Sequence Length) {info_icon("מספר החלבונים או הגנים המינימלי שייכלל בכל חתימת ES. לדאטה-סטים קטנים מקובל 3, ולדאטה-סטים גדולים (כגון 20,000 גנים) ניתן להגדיר 100, 500 או 1,000+.")}</div>'
         p2 = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מקסימלי (Max Sequence Length) {info_icon("מספר החלבונים או הגנים המקסימלי בחתימת ES בודדת. האלגוריתם יחפש חתימות בטווח שבין המינימום למקסימום.")}</div>'
         p3 = f'<div class="param-header rtl-box" style="direction:rtl;">סף מובהקות במשקל וקטור (Cutoff Loading |G|) {info_icon("סף סינון לחלבונים/גנים בווקטורי ה-G (במטריצות Gvalues). רק גנים/חלבונים שערכם המוחלט |G| גדול או שווה לסף זה ייחשבו פעילים בזנב (+ או -).")}</div>'
         p4 = f'<div class="param-header rtl-box" style="direction:rtl;">חזרתיות מינימלית בווקטורי G (Min G Recurrence) {info_icon("מספר וקטורי ה-G המינימלי שבהם חתימת ES חייבת להופיע כדי להיחשב מועמדת חוקית (ברירת מחדל: 2 ומעלה, לסינון רעש נקודתי שמופיע בווקטור יחיד).")}</div>'
+        p5 = f'<div class="param-header rtl-box" style="direction:rtl;">אסטרטגיית כריית חתימות (Candidate Mining Strategy) {info_icon("בחירת שיטת כריית החתימות: Auto (מחשב דינמית את עומס הצירופים sum C(|G|, k); עד 1,000,000 צירופים מריץ מנייה מלאה, ומעבר לכך כריית חיתוכים מהירה), Force Exact Combinatorial (כפיית מנייה קומבינטורית מלאה), או Force Fast Intersection (כפיית כריית חיתוכים זוגיים מהירה עקבית-סימן).")}</div>'
     else:
         p1 = f'<div class="param-header">Min Sequence Length {info_icon("Minimum number of genes/proteins required in an Exact Sign Signature (ES). Use 3–5 for targeted panels, or 100–1000+ for high-dimensional transcriptomic/proteomic datasets (e.g., 20,000 genes).")}</div>'
         p2 = f'<div class="param-header">Max Sequence Length {info_icon("Maximum number of genes/proteins allowed in a single candidate ES signature. The engine mines recurring signatures between Min and Max length.")}</div>'
         p3 = f'<div class="param-header">Cutoff Loading (|G|) {info_icon("Significance threshold applied to raw Gvalues matrices. Only genes/proteins with absolute loading |G| >= threshold are extracted into the active G+ or G- tails.")}</div>'
         p4 = f'<div class="param-header">Min G Recurrence {info_icon("Minimum number of distinct G-vectors a signature must match (with zero contradictions) to be eligible for greedy Set Cover selection (default >= 2 filters out singletons).")}</div>'
-    return p1, p2, p3, p4
+        p5 = f'<div class="param-header">Candidate Mining Strategy {info_icon("Mining algorithm control: Auto (computes exact combinatorial load sum C(|G|, k); performs exact enumeration if <= 1,000,000 subsets, otherwise engages fast intersection mining), Force Exact Combinatorial (exhaustive enumeration), or Force Fast Intersection (pairwise concordant intersections).")}</div>'
+    return p1, p2, p3, p4, p5
 
 
 def get_deliverables_info_html(lang='en'):
@@ -789,13 +791,14 @@ def execute_pipeline_job(
     max_len,
     threshold,
     min_rec,
+    mining_strategy_input="Auto (Dynamic Load Balancing)",
     lang='en',
     strategy="Hybrid Multi-Objective (Variance x Count)",
     progress=gr.Progress(track_tqdm=False)
 ):
     """
     Executes the greedy Set Cover pipeline and returns outputs.
-    Note: Can be called with 5 arguments (backward-compatible test calls) or 6+ arguments from GUI.
+    Supports user control over candidate mining strategy: Auto, Exact, or Intersection.
     """
     file_list = []
     if uploaded_files:
@@ -812,6 +815,15 @@ def execute_pipeline_job(
         </div>
         """
         return error_html, "", "", None, None, None, None, None, None, None, None
+
+    # Resolve mining mode string
+    str_mode = str(mining_strategy_input)
+    if "Exact" in str_mode:
+        resolved_mode = "Exact"
+    elif "Intersection" in str_mode or "Fast" in str_mode:
+        resolved_mode = "Intersection"
+    else:
+        resolved_mode = "Auto"
 
     def progress_callback(pct, msg):
         if progress:
@@ -830,6 +842,7 @@ def execute_pipeline_job(
             min_overlap=2,
             min_g_recurrence=int(min_rec),
             strategy=strategy,
+            mining_mode=resolved_mode,
             output_dir=output_run_dir,
             progress_callback=progress_callback
         )
@@ -929,7 +942,7 @@ def build_app():
 
             # Part 2C: Execution Parameters with Hover Tooltips (ⓘ) & Wide Ranges
             step2_params_title = gr.Markdown("### 2. Execution Parameters (Supports Compact Panels up to 20,000+ Gene Omics)")
-            p1_init, p2_init, p3_init, p4_init = get_param_headers_html("en")
+            p1_init, p2_init, p3_init, p4_init, p5_init = get_param_headers_html("en")
 
             with gr.Row():
                 with gr.Column():
@@ -954,6 +967,17 @@ def build_app():
                     p4_hdr = gr.HTML(p4_init)
                     min_rec_input = gr.Number(
                         value=2, minimum=1, maximum=1000, precision=0,
+                        show_label=False
+                    )
+                with gr.Column():
+                    p5_hdr = gr.HTML(p5_init)
+                    mining_strategy_input = gr.Dropdown(
+                        choices=[
+                            "Auto (Dynamic Load Balancing)",
+                            "Force Exact Combinatorial",
+                            "Force Fast Intersection Mining"
+                        ],
+                        value="Auto (Dynamic Load Balancing)",
                         show_label=False
                     )
 
@@ -1021,7 +1045,7 @@ def build_app():
 
         # Language Switcher Handler
         def switch_language(selected_lang, uploaded_files, threshold):
-            p1, p2, p3, p4 = get_param_headers_html(selected_lang)
+            p1, p2, p3, p4, p5 = get_param_headers_html(selected_lang)
             pre_html = run_precheck_job(uploaded_files, threshold, lang=selected_lang)
             if selected_lang == 'he':
                 return (
@@ -1036,7 +1060,7 @@ def build_app():
                     gr.update(label="העלה קבצי Excel (.xlsx / .xls) או ארכיון .zip (פורמט א': Gvalues/Lambavalues או פורמט ב': טבלאות Tail)"),
                     pre_html,
                     "### 2. פרמטרי הרצה (תומך בדאטה-סטים קטנים ועד 20,000+ גנים)",
-                    p1, p2, p3, p4,
+                    p1, p2, p3, p4, p5,
                     gr.update(value="▶ הרץ אלגוריתם Set Cover חמדן והפק קבצי פלט"),
                     get_deliverables_info_html("he")
                 )
@@ -1052,7 +1076,7 @@ def build_app():
                 gr.update(label="Upload Excel File(s) (.xlsx / .xls) or .zip Archive (Format A: Gvalues/Lambavalues or Format B: Tail Tables)"),
                 pre_html,
                 "### 2. Execution Parameters (Supports Compact Panels up to 20,000+ Gene Omics)",
-                p1, p2, p3, p4,
+                p1, p2, p3, p4, p5,
                 gr.update(value="▶ Run Greedy Set Cover Analysis & Generate Deliverables"),
                 get_deliverables_info_html("en")
             )
@@ -1072,7 +1096,7 @@ def build_app():
                 upload_input,
                 precheck_html,
                 step2_params_title,
-                p1_hdr, p2_hdr, p3_hdr, p4_hdr,
+                p1_hdr, p2_hdr, p3_hdr, p4_hdr, p5_hdr,
                 run_btn,
                 deliverables_info_box
             ]
@@ -1087,6 +1111,7 @@ def build_app():
                 max_len_input,
                 threshold_input,
                 min_rec_input,
+                mining_strategy_input,
                 lang_state
             ],
             outputs=[

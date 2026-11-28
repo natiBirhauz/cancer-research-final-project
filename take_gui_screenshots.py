@@ -97,8 +97,11 @@ def capture_screenshots():
         print("   Running Greedy Set Cover Analysis...")
         page.locator('button').filter(has_text="Run Greedy Set Cover Analysis").click()
 
-        # Wait for completion
-        page.wait_for_selector('text=Execution Complete', timeout=30000)
+        # Wait for completion (check for English or Hebrew summary card)
+        try:
+            page.wait_for_selector('text=Execution Complete', timeout=15000)
+        except Exception:
+            page.wait_for_selector('text=האנליזה הושלמה בהצלחה', timeout=45000)
         time.sleep(2)
 
         # 7. Step 2 Results - Visual Charts & Heatmap

@@ -41,9 +41,10 @@ Open your browser at `http://127.0.0.1:7860`.
    - Estimated execution time.
 4. **Hover Information Tooltips (`ⓘ`):**
    Every execution parameter, summary metric card, and deliverable file includes an `ⓘ` icon with a hover explanation popup.
-5. **Scalable Dual-Mode Mining Engine (10 Proteins up to 20,000+ Genes):**
-   - **Compact Panels:** Exact combinatorial subset enumeration $\binom{|G|}{k}$.
-   - **High-Dimensional Panels (up to 20,000+ genes & `Min Sequence Length = 1000+`):** Automatically engages **Sign-Consistent Pairwise & Cluster Intersection Mining**, discovering large shared signatures in seconds without combinatorial explosion.
+5. **Adaptive Candidate ES Mining Engine (Exact Combinatorics vs Fast Intersection):**
+   - **Auto (Dynamic Load Balancing):** Computes total combinatorial subsets $\sum \binom{|G|}{k}$. Performs complete exact enumeration if $\le 1,000,000$ subsets, and safely engages sign-consistent intersection mining on high-dimensional omics.
+   - **Force Exact Combinatorial:** Exhaustive subset enumeration across all G-vectors.
+   - **Force Fast Intersection Mining:** Fast pairwise concordant intersection mining in polynomial time.
 6. **Interactive Visualizations & Standalone HTML Summary Report:**
    - **ES Signatures Bar & Cumulative Coverage Chart:** Visualizes covered $G$-vectors (Direct `+` vs Inverse `-`), signature lengths, and cumulative coverage (%).
    - **Conflict-Free Allocation Heatmap:** Interactive color-coded matrix (`Datasets × Selected ES Signatures`).

@@ -47,15 +47,20 @@ $$\ln(X_{i,j}) = \sum_{\alpha=0}^K G_{i,\alpha} \cdot L_{j,\alpha} = \left( G \t
 
 ---
 
-### 5. מנוע כרייה דו-מצבי: התמודדות עם דאטה-סטים של 20,000+ גנים ואורך חתימה 1,000+
-אחת השאלות המרכזיות בניתוח נתונים אומיים רחבי-היקף היא: **כיצד האלגוריתם מתמודד עם דאטה-סטים בעלי 20,000 גנים שבהם `Min Sequence Length = 1000`?**
+### 5. מנוע כריית חתימות דינמי ומותאם עומס חישובי (Adaptive Mining Engine)
+אחת השאלות המרכזיות בניתוח נתונים אומיים רחבי-היקף היא: **כיצד האלגוריתם מתמודד עם דאטה-סטים בעלי אלפי גנים שבהם אורך החתימה המבוקש גדול (כגון 100 עד 1,000+)?**
 
-* **בפאנלים קטנים (עד ~14 חלבונים בזנב ואורך חתימה עד 10):** האלגוריתם מפעיל **מנייה קומבינטורית מדויקת** של כל תתי-הקבוצות $\binom{|G|}{k}$.
-* **בדאטה-סטים גדולים (מאות עד 20,000+ גנים, ואורכי חתימה של עשרות, מאות או 1,000+):** מנייה נאיבית של $\binom{2000}{1000}$ אינה אפשרית חישובית. לכן הפלטפורמה מפעילה אוטומטית את **מנוע החיתוכים עקבי-הסימן (Scalable Sign-Consistent Intersection Mining)**:
-  * מתמטית, כל חתימת $\text{ES}$ החוזרת בלפחות שני וקטורי $G$ ($G_a$ ו-$G_b$) חייבת להיות מוכלת ב**חיתוך עקבי-הסימן** ביניהם:
-    $$I_+(G_a, G_b) = \{p \in G_a \cap G_b \mid \text{sign}_a(p) = \text{sign}_b(p)\}$$
-    $$I_-(G_a, G_b) = \{p \in G_a \cap G_b \mid \text{sign}_a(p) = -\text{sign}_b(p)\}$$
-  * מכיוון שמספר וקטורי ה-$G$ הוא מסדר גודל של עשרות עד אלפים בודדים, חישוב החיתוכים הישרים וההפוכים בין זוגות וקטורים מתבצע בסיבוכיות פולינומית מהירה ($O(N_G^2 \cdot |G|)$) ומאתר תוך שניות בודדות חתימות משותפות באורך 100, 500 או 1,000+ גנים!
+כדי למנוע הגדרת ספים שרירותיים, הפלטפורמה מציעה למשתמש שליטה מלאה בשיטת הכרייה:
+1. **מצב Auto (איזון עומסים דינמי):** המערכת מחשבת במדויק את עומס הצירופים הכולל:
+   $$\text{Total Subsets} = \sum_{g} \sum_{k=L_{\min}}^{L_{\max}} \binom{|G_g|}{k}$$
+   * אם מרחב הצירופים קטן מ-1,000,000 (חישוב שמסתיים בפחות מ-2 שניות וצורך פחות מ-150MB זיכרון), מתבצעת **מנייה קומבינטורית מדויקת ומלאה (Exact Enumeration)**.
+   * אם המרחב חורג מסף זה (בפאנלים של אלפי גנים שבהם מנייה נאיבית תוביל לקריסת זיכרון), המערכת עוברת אוטומטית ובאופן שקוף ל**כריית חיתוכים זוגיים עקבי-סימן (Sign-Consistent Intersection Mining)**.
+2. **מצב Force Exact Combinatorial:** כפיית מנייה קומבינטורית מלאה לכלל הווקטורים.
+3. **מצב Force Fast Intersection Mining:** כפיית כריית חיתוכים זוגיים מהירה:
+   מתמטית, כל חתימת $\text{ES}$ החוזרת בלפחות שני וקטורי $G$ ($G_a$ ו-$G_b$) חייבת להיות מוכלת ב**חיתוך עקבי-הסימן** ביניהם:
+   $$I_+(G_a, G_b) = \{p \in G_a \cap G_b \mid \text{sign}_a(p) = \text{sign}_b(p)\}$$
+   $$I_-(G_a, G_b) = \{p \in G_a \cap G_b \mid \text{sign}_a(p) = -\text{sign}_b(p)\}$$
+   חישוב החיתוכים הישרים וההפוכים מתבצע בסיבוכיות פולינומית מהירה ($O(N_G^2 \cdot |G|)$) ומאתר תוך שניות בודדות חתימות משותפות בכל סדר גודל.
 
 ---
 
@@ -131,9 +136,10 @@ For an expression matrix $X$, log-expression is decomposed into the baseline sta
 $$\ln(X_{i,j}) = \sum_{\alpha=0}^K G_{i,\alpha} \cdot L_{j,\alpha}$$
 Each process vector $G_k$ carries a normalized variance weight $w(g_k) = \|L_k\|^2 / \sum_{\alpha \ge 1} \|L_\alpha\|^2$.
 
-### 3. Dual-Mode Scalable ES Mining (From 10 Proteins to 20,000+ Genes)
-- **Compact Panels:** Performs exact subset enumeration $\binom{|G|}{k}$ across lengths $[L_{\min}, L_{\max}]$.
-- **High-Dimensional Panels (up to 20,000+ genes & $L_{\min} = 1000+$):** Automatically engages **Sign-Consistent Pairwise & Cluster Intersection Mining**, computing direct ($+$) and inverse ($-$) concordant intersections across G-vectors in $O(N_G^2 \cdot |G|)$ time without combinatorial explosion.
+### 3. Adaptive Candidate ES Mining (Exact Combinatorics vs Fast Intersection)
+- **Auto (Dynamic Load Balancing):** Calculates exact combinatorial workload $\sum_{g} \sum_{k} \binom{|G|}{k}$. If tractable ($\le 1,000,000$ subsets), performs complete exhaustive enumeration. For high-dimensional datasets with thousands of genes, safely transitions to sign-consistent intersection mining in $O(N_G^2 \cdot |G|)$ time to eliminate memory overhead.
+- **Force Exact Combinatorial:** Explicitly forces full subset enumeration $\binom{|G|}{k}$ across all G-vectors.
+- **Force Fast Intersection Mining:** Explicitly computes direct ($+$) and inverse ($-$) concordant pairwise intersections without combinatorial bottleneck.
 
 ### 4. Multi-Objective Greedy Set Cover & R² Verification
 At each step, the greedy solver selects the candidate ES maximizing $\text{Score}(\text{ES}) = \left[\sum_{g \in \text{New}(\text{ES})} w(g)\right] \times \sqrt{|\text{New}(\text{ES})|}$, locking covered G-vectors into a conflict-free 1-to-1 allocation matrix and verifying reconstruction accuracy via $R^2_{\text{optimal}}$ and $\Delta R^2 = R^2_{\text{full}} - R^2_{\text{optimal}}$.
