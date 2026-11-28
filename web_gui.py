@@ -345,33 +345,95 @@ def get_step1_guide_html(lang='en'):
         return f"""
         <div class="rtl-box" style="direction:rtl; text-align:right; background:#FFFFFF; border:1px solid #CBD5E1; border-radius:10px; padding:22px; margin-bottom:14px;">
             <h2 style="margin-top:0; color:#0F172A; border-bottom:2px solid #0F172A; padding-bottom:8px;">
-                שלב 1: הכרת הפלטפורמה, איור מתודולוגי ומדריך למשתמש
+                שלב 1: מדריך מתודולוגי מלא והכרת תהליך האלגוריתם
             </h2>
             <p style="font-size:0.96rem; line-height:1.7; color:#1E293B;">
-                פלטפורמה זו נועדה לחוקרים המנתחים אוסף של דאטה-סטים (חלבונים, גנים, טרנסקריפטומיקה, פרוטאומיקה או תאים בודדים) שעברו פירוק
-                <strong>Surprisal Analysis (SA)</strong>. בכל דאטה-סט קיימים וקטורי תהליכים כיווניים (<strong>G1, G2, ..., Gk</strong>) שבהם גנים או חלבונים
-                בעלי משקל משמעותי מקבלים סימן פלוס (<code>+</code>) או מינוס (<code>-</code>).
-                האלגוריתם מאתר באופן אוטומטי את <strong>הקבוצה המינימלית של חתימות סימנים מדויקות (Exact Sign Signatures - ES)</strong> החוזרות בין הדאטה-סטים
-                ללא סתירות סימן, ומאפשר לתאר ולשחזר את כלל הדאטה-סטים בדיוק רב (מדד <strong>R²</strong>).
+                פלטפורמה זו מנתחת אוסף דאטה-סטים שעברו פירוק <strong>Surprisal Analysis (SA)</strong> ומכילים סמנים משותפים.
+                בכל דאטה-סט קיימים וקטורי תהליכים כיווניים (<strong>G1, G2, ..., Gk</strong>) שבהם סמנים בעלי משקל משמעותי מקבלים סימן פלוס (<code>+</code>) או מינוס (<code>-</code>).
+                האלגוריתם מוצא את <strong>הקבוצה המינימלית של חתימות סימנים מדויקות (Exact Sign Signatures - ES)</strong> החוזרות בין הדאטה-סטים
+                ללא סתירות סימן, תוך הקצאה חד-חד-ערכית ושחזור מלא של המערכת (מדד <strong>R²</strong>).
             </p>
 
             {svg_illust}
+
+            <!-- פירוט מעמיק ומלא של כל שלבי האלגוריתם -->
+            <div style="margin:20px 0; border:1px solid #E2E8F0; border-radius:8px; padding:16px; background:#F8FAFC;">
+                <h3 style="margin:0 0 14px 0; font-size:1.1rem; color:#0F172A; border-bottom:1px solid #CBD5E1; padding-bottom:6px;">
+                    🔬 פירוט מלא של שלבי הפעולה של האלגוריתם
+                </h3>
+                
+                <div style="display:grid; grid-template-columns:1fr; gap:12px;">
+                    <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
+                        <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#1E3A8A;">
+                            1. חילוץ זנבות כיווניים וחישוב משקלי שונות קינטית w(g)
+                        </h4>
+                        <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
+                            מתוך מטריצות ה-SA נשלפים וקטורי הסטייה (G1..Gk). חלבונים שערכם המוחלט עובר את סף הטעינה (|G| &ge; Cutoff) מסווגים לזנב חיובי (<code>G+</code>, ביטוי-יתר) או לזנב שלילי (<code>G-</code>, דיכוי). לכל וקטור מחושב משקל שונות יחסי מתוך משרעות ה-L: <code>w(g) = ||L||² / &Sigma;||L||²</code>, המייצג את תרומתו לאנרגיית הסטייה של המערכת.
+                        </p>
+                    </div>
+
+                    <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
+                        <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#0284C7;">
+                            2. נרמול לצורה קנונית אחידה (Canonical Inversion Invariance)
+                        </h4>
+                        <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
+                            בפירוק SVD מתקיים השוויון <code>G &times; Lᵀ = (-G) &times; (-L)ᵀ</code>, ולכן חתימה הפוכה בסימניה שקולה לחלוטין לחתימה המקורית. כל חתימה מנורמלת לצורה קנונית: הסמנים ממוינים אלפביתית, ואם הסמן הראשון שלילי, כל הסימנים מתהפכים. צעד זה מונע כפילויות ומאחד מודולים זהים שנבדלים רק בכיוון הציר.
+                        </p>
+                    </div>
+
+                    <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
+                        <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#475569;">
+                            3. מנוע כרייה מותאם גודל (Scalable Dual-Mode Mining Engine)
+                        </h4>
+                        <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
+                            עבור פאנלים קטנים, המערכת סורקת קומבינטורית את כל תתי-הקבוצות בטווח האורכים המוגדר. עבור מערכות מרובות סמנים (מאות עד 20,000+ גנים ואורך חתימה של 1,000+), המערכת מפעילה כריית חיתוכים זוגיים עקבי-סימן בסיבוכיות פולינומית מהירה (במקום סריקה קומבינטורית נאיבית שאינה ישימה), ומזהה חתימות משותפות בשניות.
+                        </p>
+                    </div>
+
+                    <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
+                        <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#DC2626;">
+                            4. כלל התאמה מחמיר: אפס סתירות סימן (Zero-Contradiction Rule)
+                        </h4>
+                        <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
+                            חתימה נחשבת כמתאימה לווקטור G אם היא מקיימת חפיפה מינימלית ובאחד משני אופנים בלבד: <strong>התאמה ישרה (+)</strong> שבה כל הסמנים המשותפים בעלי סימן זהה, או <strong>התאמה הפוכה (-)</strong> שבה כל הסמנים המשותפים בעלי סימן הפוך בדיוק. אם קיים אפילו סמן יחיד הסותר את הכיוון – ההתאמה נפסלת מיד לחלוטין.
+                        </p>
+                    </div>
+
+                    <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
+                        <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#059669;">
+                            5. פתרון כיסוי חמדן רב-מטרתי (Hybrid Multi-Objective Set Cover)
+                        </h4>
+                        <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
+                            האלגוריתם פותר איטרטיבית בעיית כיסוי קבוצות (Set Cover). בכל צעד נבחר ה-ES הממקסם את פונקציית המטרה המשולבת: <code>Score(ES) = [&Sigma; w(g)] &times; &radic;|New_Gs|</code>. פונקציה זו מאזנת בין לכידת שונות קינטית גבוהה לבין כיסוי מספר רב של דאטה-סטים. הווקטורים המכוסים ננעלים להקצאה חד-חד-ערכית (ללא כפילויות).
+                        </p>
+                    </div>
+
+                    <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
+                        <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#7C3AED;">
+                            6. הערכת דיוק שחזור ובקרת איכות (R² Fidelity &amp; Compression Loss &Delta;R²)
+                        </h4>
+                        <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
+                            לכל דאטה-סט מחושב שחזור R² מלא תוך שימוש בכל רכיבי ה-G, לעומת שחזור R² אופטימלי הנשען אך ורק על וקטורי ה-G שיוצגו ע"י חתימות ה-ES שנבחרו. קנס הדחיסה (<code>&Delta;R² = R²_full - R²_opt</code>) מאפשר לאמת מתמטית שצמצום המימדים שמר על המידע המקורי בדיוק גבוה (&Delta;R² &lt; 0.05).
+                        </p>
+                    </div>
+                </div>
+            </div>
 
             <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px;">
                 <div style="border:1px solid #CBD5E1; border-radius:8px; padding:14px; background:#F8FAFC;">
                     <h3 style="margin:0 0 8px 0; font-size:1.05rem; color:#0F172A;">📂 אילו קבצי קלט נתמכים?</h3>
                     <ul style="padding-right:18px; margin:0; font-size:0.9rem; line-height:1.65;">
-                        <li><strong>פורמט א' (מטריצות SA מלאות – Gvalues &amp; Lambavalues):</strong> קובץ Excel לכל דאטה-סט הכולל גיליון <code>Gvalues</code> (שורות = חלבונים/גנים, עמודות = <code>G0..Gk</code>) וגיליון <code>Lambavalues</code> (עמודות = <code>L0..Lk</code>). מאפשר חישוב מלא של משקלי השונות ומדד השחזור R².</li>
-                        <li><strong>פורמט ב' (טבלאות זנבות – Tail Tables):</strong> קובץ Excel עם עמודות <code>G1+, G1-, G2+, G2-...</code> המפרטות את הגנים/חלבונים הפעילים בכל זנב.</li>
+                        <li><strong>פורמט א' (מטריצות SA מלאות – Gvalues &amp; Lambavalues):</strong> קובץ Excel לכל דאטה-סט הכולל גיליון <code>Gvalues</code> (שורות = סמנים, עמודות = <code>G0..Gk</code>) וגיליון <code>Lambavalues</code> (עמודות = <code>L0..Lk</code>). מאפשר חישוב מלא של משקלי השונות ומדד השחזור R².</li>
+                        <li><strong>פורמט ב' (טבלאות זנבות – Tail Tables):</strong> קובץ Excel עם עמודות <code>G1+, G1-, G2+, G2-...</code> המפרטות את הסמנים הפעילים בכל זנב.</li>
                         <li>ניתן להעלות מספר קבצי Excel יחד או קובץ <code>.zip</code> המכיל תיקיות של דאטה-סטים.</li>
                     </ul>
                 </div>
                 <div style="border:1px solid #CBD5E1; border-radius:8px; padding:14px; background:#F8FAFC;">
                     <h3 style="margin:0 0 8px 0; font-size:1.05rem; color:#0F172A;">🚀 מהלך העבודה בשלב הבא (שלב 2)</h3>
                     <ol style="padding-right:18px; margin:0; font-size:0.9rem; line-height:1.65;">
-                        <li><strong>העלאת הקבצים ובדיקה מקדימה אוטומטית (Pre-Check):</strong> מיד עם העלאת הקבצים תוצג סקירה של מספר הדאטה-סטים, וקטורי ה-G, מספר החלבונים/גנים הכולל והמשותף, והערכת זמן ריצה.</li>
-                        <li><strong>הגדרת פרמטרים והרצה:</strong> התאמת אורך החתימה המבוקש (תומך גם בדאטה-סטים קטנים וגם בדאטה-סטים ענקיים של עד 20,000+ גנים ואורך חתימה של 1,000+) והרצת אלגוריתם ה-Set Cover החמדן.</li>
-                        <li><strong>תוצאות ויזואליות ודוחות:</strong> צפייה בגרף העמודות של חתימות ה-ES, מפת חום (Heatmap) של מטריצת ההקצאה, והורדת דוח HTML מסכם וקובץ Excel מרוכז.</li>
+                        <li><strong>העלאת הקבצים ובדיקה מקדימה אוטומטית (Pre-Check):</strong> סקירה מיידית של מספר הדאטה-סטים, וקטורי ה-G, מספר הסמנים הכולל והמשותף, והערכת זמן ריצה.</li>
+                        <li><strong>הגדרת פרמטרים והרצה:</strong> הגדרת אורך חתימה מינימלי ומקסימלי, סף טעינה וחזרתיות מינימלית, והרצת מנוע ה-Set Cover.</li>
+                        <li><strong>תוצאות ויזואליות ודוחות:</strong> גרף כיסוי חתימות ES, מפת חום (Heatmap) של מטריצת ההקצאה, והורדת דוח HTML מסכם וקובץ Excel מרוכז.</li>
                     </ol>
                 </div>
             </div>
@@ -381,32 +443,94 @@ def get_step1_guide_html(lang='en'):
     return f"""
     <div style="background:#FFFFFF; border:1px solid #CBD5E1; border-radius:10px; padding:22px; margin-bottom:14px;">
         <h2 style="margin-top:0; color:#0F172A; border-bottom:2px solid #0F172A; padding-bottom:8px;">
-            Step 1: Platform Overview, Visual Illustration &amp; Methodology Guide
+            Step 1: Platform Methodology &amp; Comprehensive Algorithmic Process
         </h2>
         <p style="font-size:0.96rem; line-height:1.7; color:#1E293B;">
-            This platform accepts any collection of datasets analyzed via <strong>Surprisal Analysis (SA)</strong> that share common proteins or genes
-            (e.g., proteomics, transcriptomics/RNA-seq, single-cell or bulk cohorts). Each dataset contains unbalanced biological process vectors
-            (<strong>G1, G2, ..., Gk</strong>) where active features carry positive (<code>+</code>) or negative (<code>-</code>) signs.
-            The greedy Set Cover engine identifies the <strong>minimal, conflict-free set of Exact Sign Signatures (ES)</strong> that recurringly spans
+            This platform analyzes collections of datasets decomposed via <strong>Surprisal Analysis (SA)</strong> that share common markers.
+            Each dataset contains unbalanced biological process vectors (<strong>G1, G2, ..., Gk</strong>) where active features carry positive (<code>+</code>) or negative (<code>-</code>) signs.
+            The platform discovers the <strong>minimal, conflict-free set of Exact Sign Signatures (ES)</strong> that recurringly spans
             the G-vectors across datasets and evaluates reconstruction quality via the determination coefficient (<strong>R²</strong>).
         </p>
 
         {svg_illust}
 
+        <!-- Comprehensive Step-by-Step Algorithmic Process -->
+        <div style="margin:20px 0; border:1px solid #E2E8F0; border-radius:8px; padding:16px; background:#F8FAFC;">
+            <h3 style="margin:0 0 14px 0; font-size:1.1rem; color:#0F172A; border-bottom:1px solid #CBD5E1; padding-bottom:6px;">
+                🔬 Full Step-by-Step Algorithmic Methodology
+            </h3>
+            
+            <div style="display:grid; grid-template-columns:1fr; gap:12px;">
+                <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
+                    <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#1E3A8A;">
+                        1. Directional Tail Extraction &amp; Kinetic Variance Weighting w(g)
+                    </h4>
+                    <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
+                        From SA matrices, non-equilibrium vectors (G1..Gk) are extracted. Features exceeding the loading threshold (|G| &ge; Cutoff) are assigned to positive (<code>G+</code>, upregulated) or negative (<code>G-</code>, downregulated) tails. Each vector receives a normalized variance weight: <code>w(g) = ||L||² / &Sigma;||L||²</code>, capturing its relative contribution to total tissue deviance energy.
+                    </p>
+                </div>
+
+                <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
+                    <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#0284C7;">
+                        2. Canonical Normalization (Sign-Inversion Invariance ES &equiv; -ES)
+                    </h4>
+                    <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
+                        In SVD decomposition, <code>G &times; Lᵀ = (-G) &times; (-L)ᵀ</code>, meaning inverted sign signatures are physically identical. All signatures are normalized to canonical form: features are sorted alphabetically, and if the first feature is negative, all signs invert. This eliminates redundancies and groups identical biological axes.
+                    </p>
+                </div>
+
+                <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
+                    <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#475569;">
+                        3. Scalable Dual-Mode Mining Engine (Compact Panels to 20,000+ Genes)
+                    </h4>
+                    <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
+                        For compact panels, exact combinatorial subset enumeration is performed. For large-scale panels (hundreds to 20,000+ genes and signature lengths of 1,000+), the engine automatically engages sign-consistent pairwise and cluster intersection mining in polynomial time, uncovering large shared modules without combinatorial bottleneck.
+                    </p>
+                </div>
+
+                <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
+                    <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#DC2626;">
+                        4. Strict Zero-Contradiction Matching Rule
+                    </h4>
+                    <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
+                        An ES matches a G-vector only if minimum overlap is satisfied and either: <strong>Direct Match (+)</strong> where all shared features have identical signs, or <strong>Inverse Match (-)</strong> where all shared features have exactly inverted signs. If even a single shared feature contradicts polarity, the match is rejected unconditionally.
+                    </p>
+                </div>
+
+                <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
+                    <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#059669;">
+                        5. Hybrid Multi-Objective Greedy Set Cover Solver
+                    </h4>
+                    <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
+                        The greedy solver iteratively selects the ES maximizing <code>Score(ES) = [&Sigma; w(g)] &times; &radic;|New_Gs|</code>, balancing high kinetic variance capture with multi-dataset universality. Covered G-vectors are locked into a 1-to-1 conflict-free allocation matrix.
+                    </p>
+                </div>
+
+                <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
+                    <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#7C3AED;">
+                        6. Quantitative R² Fidelity &amp; Compression Loss Verification
+                    </h4>
+                    <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
+                        Reconstruction fidelity is measured per dataset: full R² using all raw G-vectors vs optimal R² using only G-vectors represented by selected ES modules. Compression penalty (<code>&Delta;R² = R²_full - R²_opt &lt; 0.05</code>) guarantees high-fidelity dimension reduction.
+                    </p>
+                </div>
+            </div>
+        </div>
+
         <div style="display:grid; grid-template-columns:1fr 1fr; gap:16px; margin-top:16px;">
             <div style="border:1px solid #CBD5E1; border-radius:8px; padding:14px; background:#F8FAFC;">
                 <h3 style="margin:0 0 8px 0; font-size:1.05rem; color:#0F172A;">📂 Supported Input Formats</h3>
                 <ul style="padding-left:18px; margin:0; font-size:0.9rem; line-height:1.65;">
-                    <li><strong>Format A (Full SA Matrix Workbooks &ndash; Gvalues &amp; Lambavalues):</strong> Excel file(s) containing a <code>Gvalues</code> sheet (rows = genes/proteins, columns = <code>G0..Gk</code>) and a <code>Lambavalues</code> sheet (columns = <code>L0..Lk</code>). Enables exact variance weighting and R² reconstruction.</li>
-                    <li><strong>Format B (Extracted Tail Tables):</strong> Excel file(s) with columns named <code>G1+, G1-, G2+, G2-...</code> listing active tail genes/proteins.</li>
+                    <li><strong>Format A (Full SA Matrix Workbooks &ndash; Gvalues &amp; Lambavalues):</strong> Excel file(s) containing a <code>Gvalues</code> sheet (rows = features, columns = <code>G0..Gk</code>) and a <code>Lambavalues</code> sheet (columns = <code>L0..Lk</code>). Enables exact variance weighting and R² reconstruction.</li>
+                    <li><strong>Format B (Extracted Tail Tables):</strong> Excel file(s) with columns named <code>G1+, G1-, G2+, G2-...</code> listing active tail features.</li>
                     <li>Upload multiple <code>.xlsx</code> files directly or a single <code>.zip</code> archive containing your dataset folders.</li>
                 </ul>
             </div>
             <div style="border:1px solid #CBD5E1; border-radius:8px; padding:14px; background:#F8FAFC;">
                 <h3 style="margin:0 0 8px 0; font-size:1.05rem; color:#0F172A;">🚀 Workflow in Step 2 (Analysis Workbench)</h3>
                 <ol style="padding-left:18px; margin:0; font-size:0.9rem; line-height:1.65;">
-                    <li><strong>Upload &amp; Pre-Flight Dataset Check:</strong> Automatically inspects uploaded files and reports detected datasets, G-vectors, total &amp; shared genes/proteins across datasets, and estimated runtime before execution.</li>
-                    <li><strong>Configure Parameters &amp; Run:</strong> Supports both compact panels (lengths 3&ndash;10) and high-dimensional omics (e.g., 20,000 genes with Min Sequence Length = 1000).</li>
+                    <li><strong>Upload &amp; Pre-Flight Dataset Check:</strong> Automatically inspects uploaded files and reports detected datasets, G-vectors, total &amp; shared features across datasets, and estimated runtime before execution.</li>
+                    <li><strong>Configure Parameters &amp; Run:</strong> Set minimum and maximum sequence lengths, loading cutoffs, and minimum recurrence, then run the greedy solver.</li>
                     <li><strong>Interactive Visualizations &amp; Streamlined Deliverables:</strong> View ES coverage bar charts, Conflict-Free Allocation Heatmaps, download the standalone HTML Summary Report, and export the streamlined Master Excel workbook.</li>
                 </ol>
             </div>
