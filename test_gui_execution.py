@@ -12,12 +12,25 @@ import os
 import glob
 import shutil
 import openpyxl
-from pipeline_engine import inspect_user_data, mine_candidate_signatures
+import pandas as pd
+from pipeline_engine import inspect_user_data, mine_candidate_signatures, match_es_g
 from web_gui import execute_pipeline_job, run_precheck_job
 
 
 def test_run():
-    print("1. Testing Pre-Flight Dataset Inspection...")
+    print("0. Unit-Testing Strict Full-ES Containment (Zero Partial Overlaps)...")
+    es4 = {'P1': 1, 'P2': -1, 'P3': 1, 'P4': -1}
+    # Partial overlap (only 2 of 4 features present) MUST be rejected!
+    assert match_es_g(es4, {'P1': 1, 'P2': -1, 'P5': 1}, {'P1', 'P2', 'P5'})[0] is None, "Partial overlap should be rejected!"
+    # Full direct match (all 4 features with exact signs) MUST pass as '+'
+    assert match_es_g(es4, {'P1': 1, 'P2': -1, 'P3': 1, 'P4': -1, 'P9': 1}, {'P1', 'P2', 'P3', 'P4', 'P9'})[0] == '+'
+    # Full inverse match (all 4 features with inverted signs) MUST pass as '-'
+    assert match_es_g(es4, {'P1': -1, 'P2': 1, 'P3': -1, 'P4': 1, 'P9': -1}, {'P1', 'P2', 'P3', 'P4', 'P9'})[0] == '-'
+    # Full feature overlap with 1 sign contradiction MUST be rejected!
+    assert match_es_g(es4, {'P1': 1, 'P2': 1, 'P3': 1, 'P4': -1}, {'P1', 'P2', 'P3', 'P4'})[0] is None
+    print("   - Full-ES Containment unit assertions PASSED.")
+
+    print("\n1. Testing Pre-Flight Dataset Inspection...")
     eval_files = glob.glob('Data for algorithm evaluation/*/data.xlsx')
     if not eval_files:
         eval_files = [
@@ -33,7 +46,7 @@ def test_run():
     assert "Pre-Flight Dataset Inspection" in pre_html_en
     assert "בדיקה מקדימה" in pre_html_he
 
-    print("\n2. Testing Full Pipeline Execution & Streamlined Deliverables...")
+    print("\n2. Testing Full Pipeline Execution & Strict 1-to-1 Mathematical Invariants...")
     res = execute_pipeline_job(
         uploaded_files=eval_files,
         min_len=3,
@@ -66,6 +79,27 @@ def test_run():
         'Per_Dataset_Coverage_and_R2',
         'Per_G_Coverage_Detail'
     ], f"Unexpected sheets: {wb.sheetnames}"
+
+    # Verify strict algorithmic invariants on output workbook
+    xl = pd.ExcelFile(opt_es)
+    es_sheet = xl.parse('Optimal_ES_SetCover')
+    mat_sheet = xl.parse('ES_Conflict_Free_Matrix')
+    perg_sheet = xl.parse('Per_G_Coverage_Detail')
+
+    # Invariant A: Zero duplicate ES sequences
+    assert len(es_sheet['Exact_Sign_Sequence']) == es_sheet['Exact_Sign_Sequence'].nunique(), "Duplicate ES sequences found!"
+    # Invariant B: 100% Full ES Containment (Matched_Features_Count == Sequence_Length)
+    es_len_map = dict(zip(es_sheet['ES_Label'], es_sheet['Sequence_Length']))
+    cov_g = perg_sheet[perg_sheet['Status'] == 'Covered']
+    assert (cov_g['Matched_Features_Count'] == cov_g['Assigned_ES'].map(es_len_map)).all(), "Partial ES match detected!"
+    # Invariant C: At most 1 G-vector per (Dataset, ES) pair
+    if len(cov_g) > 0:
+        assert int(cov_g.groupby(['Dataset', 'Assigned_ES']).size().max()) <= 1, "Same ES assigned >1 time in same Dataset!"
+    # Invariant D: Exact 1-to-1 parity between ES_Conflict_Free_Matrix cells and Covered Gs
+    es_cols = [c for c in mat_sheet.columns if str(c).startswith('ES_')]
+    mat_cells = int(mat_sheet[es_cols].apply(lambda col: col.notna() & (col.astype(str).str.strip() != '')).values.sum())
+    assert mat_cells == len(cov_g), f"Matrix cell count ({mat_cells}) != Covered G count ({len(cov_g)})!"
+    print(f"   - Invariants PASSED: {len(es_sheet)} unique ES, {len(cov_g)} covered Gs (100% full containment, max 1 G/(Dataset,ES), {mat_cells} matrix cells)")
 
     wb_anc = openpyxl.load_workbook(anchors)
     print("   - Anchor_Strategies_Comparison.xlsx sheets:", wb_anc.sheetnames)

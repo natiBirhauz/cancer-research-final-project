@@ -2,7 +2,7 @@
 
 A general computational framework and interactive Web GUI for analyzing any collection of datasets decomposed via **Surprisal Analysis (SA)** that share common proteins or genes (proteomics, transcriptomics/RNA-seq, single-cell or bulk cohorts).
 
-The platform extracts active process vectors ($G_1, G_2, \dots, G_k$), discovers a **minimal, conflict-free set of Exact Sign Signatures (ES)** that recurringly spans the $G$-vectors across datasets with zero directional contradictions, and evaluates reconstruction quality via the determination coefficient ($R^2$).
+The platform extracts active process vectors ($G_1, G_2, \dots, G_k$), discovers a **minimal, conflict-free set of Exact Sign Signatures (ES)** under **strict 100% Full-ES Containment** ($P_{\text{ES}} \subseteq P_G$, zero partial overlaps, zero sign contradictions) and **strict 1-to-1 per-dataset uniqueness** (at most one $G$-vector per `(Dataset, ES)` pair and at most one `ES` per $G$-vector), and evaluates reconstruction quality via the determination coefficient ($R^2$).
 
 ---
 

@@ -66,18 +66,23 @@ def tuple_to_str(d_or_tuple, max_items=None):
     return " | ".join(f"{p}({'+' if s == 1 else '-'})" for p, s in items)
 
 
-def match_es_g(es_dict, g_signs, g_prots, min_overlap=2):
+def match_es_g(es_dict, g_signs, g_prots, min_overlap=None):
     """
-    Checks whether an ES matches a G-vector with zero contradictions.
-    Returns: sign ('+' or '-'), overlap_count, sorted_common_features.
+    Strict Full-ES Exact Containment Check with Zero Sign Contradictions.
+    An ES matches a G-vector IF AND ONLY IF EVERY feature in `es_dict` is present
+    in `g_prots` (100% containment, no partial 2-of-8 overlaps) AND all signs are
+    either identically aligned ('+') or completely inverted ('-').
+    Returns: sign ('+' or '-'), len(es_dict), sorted_es_features.
     """
-    common = set(es_dict.keys()) & g_prots
-    if len(common) < min_overlap:
+    if not es_dict:
         return None, 0, []
-    if all(es_dict[p] == g_signs[p] for p in common):
-        return '+', len(common), sorted(common)
-    if all(es_dict[p] == -g_signs[p] for p in common):
-        return '-', len(common), sorted(common)
+    es_keys = es_dict.keys()
+    if not (es_keys <= g_prots):
+        return None, 0, []
+    if all(es_dict[p] == g_signs[p] for p in es_keys):
+        return '+', len(es_dict), sorted(es_keys)
+    if all(es_dict[p] == -g_signs[p] for p in es_keys):
+        return '-', len(es_dict), sorted(es_keys)
     return None, 0, []
 
 
@@ -396,10 +401,10 @@ def estimate_combinatorial_load(g_data, min_es_length, max_es_length):
 
 def mine_candidate_signatures(
     g_data,
-    min_es_length,
-    max_es_length,
-    min_overlap,
-    min_g_recurrence,
+    min_es_length=3,
+    max_es_length=8,
+    min_overlap=None,
+    min_g_recurrence=2,
     mining_mode="Auto"
 ):
     """
@@ -430,13 +435,12 @@ def mine_candidate_signatures(
         for g in g_data:
             items = list(g['signs'].items())
             n = len(items)
+            gkey = g['gkey']
             for k in range(min_es_length, min(n + 1, max_es_length + 1)):
                 for c in combinations(items, k):
                     cd = canon_dict(dict(c))
                     ct = tuple(sorted(cd.items()))
-                    orient, _, _ = match_es_g(cd, g['signs'], g['prots'], min_overlap=min_overlap)
-                    if orient is not None:
-                        seen_combos[ct].append(g['gkey'])
+                    seen_combos[ct].append(gkey)
         mode_desc = f"Exact Combinatorial Enumeration ({total_subsets:,} subsets evaluated)"
         return seen_combos, mode_desc
 
@@ -506,12 +510,25 @@ def mine_candidate_signatures(
                             cd = canon_dict(dict(c))
                             candidate_cts.add(tuple(sorted(cd.items())))
 
-    # Evaluate candidate coverage across all G-vectors
-    eff_overlap = max(min_overlap, min_es_length) if min_es_length > 8 else min_overlap
+    # Evaluate strict Full-ES Containment across all G-vectors via fast inverted feature index
+    prot_to_gidxs = defaultdict(set)
+    for idx_g, g in enumerate(g_data):
+        for p in g['prots']:
+            prot_to_gidxs[p].add(idx_g)
+
     for ct in candidate_cts:
         cd = dict(ct)
-        for g in g_data:
-            orient, _, _ = match_es_g(cd, g['signs'], g['prots'], min_overlap=eff_overlap)
+        ordered_prots = sorted(cd.keys(), key=lambda p: len(prot_to_gidxs[p]))
+        if not ordered_prots or not prot_to_gidxs[ordered_prots[0]]:
+            continue
+        cand_gidxs = set(prot_to_gidxs[ordered_prots[0]])
+        for p in ordered_prots[1:]:
+            cand_gidxs &= prot_to_gidxs[p]
+            if not cand_gidxs:
+                break
+        for idx_g in cand_gidxs:
+            g = g_data[idx_g]
+            orient, _, _ = match_es_g(cd, g['signs'], g['prots'])
             if orient is not None:
                 seen_combos[ct].append(g['gkey'])
 
@@ -880,26 +897,33 @@ def run_user_pipeline(
     total_mined = len(seen_combos)
     log(f"Mined {total_mined:,} candidate signatures via {resolved_mining_mode}.", 0.40)
 
-    # 1. Export ES_Combinations.csv (Filtered to recurring combinations >= min_g_recurrence so singletons don't bloat the file)
+    # Map gkey -> g_idx for O(1) exact hit construction
+    gkey_to_idx = {g['gkey']: g['g_idx'] for g in g_data}
+
+    # 1. Export ES_Combinations.csv (Filtered to recurring combinations in >= min_g_recurrence distinct datasets)
     combo_records = []
     for ct, gkeys in seen_combos.items():
         unique_gkeys = sorted(set(gkeys))
-        if len(unique_gkeys) >= min_g_recurrence:
+        distinct_ds = {g_data[gkey_to_idx[gk]]['roi'] for gk in unique_gkeys if gk in gkey_to_idx}
+        if len(distinct_ds) >= min_g_recurrence:
             cd = dict(ct)
             combo_records.append({
                 'Length': len(cd),
+                'Distinct_Datasets_Count': len(distinct_ds),
                 'Frequency_Count': len(unique_gkeys),
                 'Exact_Sign_Sequence': tuple_to_str(cd),
                 'Covered_G_Vectors': "; ".join(unique_gkeys)
             })
 
-    # Fallback if no recurring combinations met min_g_recurrence
+    # Fallback if no recurring combinations met min_g_recurrence across distinct datasets
     if not combo_records:
         for ct, gkeys in seen_combos.items():
             unique_gkeys = sorted(set(gkeys))
+            distinct_ds = {g_data[gkey_to_idx[gk]]['roi'] for gk in unique_gkeys if gk in gkey_to_idx}
             cd = dict(ct)
             combo_records.append({
                 'Length': len(cd),
+                'Distinct_Datasets_Count': len(distinct_ds),
                 'Frequency_Count': len(unique_gkeys),
                 'Exact_Sign_Sequence': tuple_to_str(cd),
                 'Covered_G_Vectors': "; ".join(unique_gkeys)
@@ -907,103 +931,148 @@ def run_user_pipeline(
 
     df_combos = pd.DataFrame(combo_records)
     if not df_combos.empty:
-        df_combos.sort_values(by=['Frequency_Count', 'Length'], ascending=[False, False], inplace=True)
+        df_combos.sort_values(by=['Distinct_Datasets_Count', 'Length', 'Frequency_Count'], ascending=[False, False, False], inplace=True)
     es_combinations_csv_path = os.path.join(output_dir, "ES_Combinations.csv")
     df_combos.to_csv(es_combinations_csv_path, index=False)
-    log("Generated deliverable: ES_Combinations.csv (filtered recurring signatures)", 0.45)
+    log("Generated deliverable: ES_Combinations.csv (filtered full-containment recurring signatures)", 0.45)
 
-    # Select candidate modules for Set Cover optimization
-    log("Selecting candidate modules for Set Cover optimization...", 0.50)
-    cands_sorted = sorted(seen_combos.items(), key=lambda x: len(set(x[1])), reverse=True)
-    if len(cands_sorted) > 4000:
-        top_cands = [ct for ct, glist in cands_sorted if len(set(glist)) >= min_g_recurrence][:3500]
-        seen_ct = set(top_cands)
-        for g in g_data:
-            if len(g['signs']) >= min_es_length:
-                sub_d = _truncate_signature(g['signs'], g.get('magnitudes', {}), min(len(g['signs']), max_es_length))
-                ct = tuple(sorted(canon_dict(sub_d).items()))
-                if ct not in seen_ct:
-                    seen_ct.add(ct)
-                    top_cands.append(ct)
-    else:
-        top_cands = [ct for ct, glist in cands_sorted if len(set(glist)) >= min_g_recurrence]
-        if not top_cands:
-            top_cands = [ct for ct, _ in cands_sorted[:1000]]
-
-    eff_overlap = max(min_overlap, min_es_length) if min_es_length > 8 else min_overlap
+    # Select candidate modules for strict 1-to-1 per-dataset Set Cover optimization
+    log("Building exact Full-ES Containment modules with 1-per-dataset grouping...", 0.50)
     eligible_modules = []
-    for ct in top_cands:
+    fallback_modules = []
+
+    for ct, glist in seen_combos.items():
+        gidxs = {gkey_to_idx[gk] for gk in glist if gk in gkey_to_idx}
+        if not gidxs:
+            continue
+        distinct_rois = {g_data[gi]['roi'] for gi in gidxs}
+        if len(distinct_rois) < min_g_recurrence and len(eligible_modules) > 0:
+            continue
+
         mod_dict = dict(ct)
         hits = {}
-        tot_var = 0.0
-        for g in g_data:
-            orient, n_common, matched = match_es_g(mod_dict, g['signs'], g['prots'], min_overlap=eff_overlap)
+        hits_by_roi = defaultdict(list)
+        for gi in gidxs:
+            g = g_data[gi]
+            orient, n_common, matched = match_es_g(mod_dict, g['signs'], g['prots'])
             if orient is not None:
-                hits[g['g_idx']] = (orient, n_common, matched)
-                tot_var += g['weight']
-        if len(hits) >= min_g_recurrence or (not eligible_modules and len(hits) >= 1):
-            eligible_modules.append({
-                'ct': ct,
-                'mod': mod_dict,
-                'len': len(mod_dict),
-                'hits': hits,
-                'initial_count': len(hits),
-                'initial_var': tot_var
-            })
+                hits[gi] = (orient, n_common, matched)
+                hits_by_roi[g['roi']].append(gi)
 
-    # 2. Evaluate Anchor Strategies
-    log("Evaluating Greedy Set Cover & Anchor Strategies...", 0.55)
+        if not hits_by_roi:
+            continue
+
+        # Pre-sort candidate Gs inside each dataset by highest variance weight (tie-break: lowest G_Num)
+        roi_groups = []
+        tot_var = 0.0
+        for r_id, gi_list in hits_by_roi.items():
+            gi_list.sort(key=lambda gi: (-g_data[gi]['weight'], g_data[gi]['g_num']))
+            roi_groups.append((r_id, gi_list))
+            tot_var += g_data[gi_list[0]]['weight']
+
+        mod_entry = {
+            'ct': ct,
+            'mod': mod_dict,
+            'len': len(mod_dict),
+            'hits': hits,
+            'roi_groups': roi_groups,
+            'initial_count': len(roi_groups),
+            'initial_var': tot_var
+        }
+        if len(roi_groups) >= min_g_recurrence:
+            eligible_modules.append(mod_entry)
+        elif not eligible_modules and len(fallback_modules) < 1000:
+            fallback_modules.append(mod_entry)
+
+    if not eligible_modules:
+        eligible_modules = fallback_modules
+
+    # 2. Evaluate Anchor Strategies (Strict Full-ES Containment + At Most 1 G-vector per Dataset/ROI per ES)
+    log(f"Evaluating Greedy Set Cover across {len(eligible_modules):,} exact recurring modules...", 0.55)
     def evaluate_strategy(name, seed_filter, scoring_func):
         t_strat = time.time()
         covered = set()
         selected = []
         g_assignment = {}
+        used_cts = set()
+
+        def pick_one_per_roi(m, current_covered):
+            """Strict 1-to-1 per-dataset rule: each ES claims AT MOST ONE uncovered G-vector per dataset (highest weight)."""
+            picked = []
+            for _, gi_list in m['roi_groups']:
+                for gi in gi_list:
+                    if gi not in current_covered:
+                        picked.append(gi)
+                        break
+            return picked
+
+        active_modules = list(eligible_modules)
 
         if seed_filter:
-            cands = [m for m in eligible_modules if seed_filter(m)]
-            if cands:
-                best_seed = max(cands, key=lambda m: scoring_func(m, set(m['hits'].keys())))
-                best_new = set(best_seed['hits'].keys())
-                covered.update(best_new)
+            best_seed = None
+            best_seed_new = []
+            best_seed_score = -1e9
+            for m in active_modules:
+                if not seed_filter(m):
+                    continue
+                ng = pick_one_per_roi(m, covered)
+                if len(ng) < min_g_recurrence:
+                    continue
+                sc = scoring_func(m, ng)
+                if sc > best_seed_score:
+                    best_seed_score = sc
+                    best_seed = m
+                    best_seed_new = ng
+            if best_seed is not None:
+                best_new_set = set(best_seed_new)
+                covered.update(best_new_set)
+                used_cts.add(best_seed['ct'])
                 lbl = f"ES_{len(selected)+1}"
-                for gi in best_new:
+                for gi in best_new_set:
                     g_assignment[gi] = (lbl, best_seed['hits'][gi])
                 selected.append({
                     'lbl': lbl,
                     'mod': best_seed['mod'],
-                    'new_g': best_new,
+                    'new_g': best_new_set,
                     'len': best_seed['len'],
-                    'var_gain': sum(g_data[gi]['weight'] for gi in best_new)
+                    'var_gain': sum(g_data[gi]['weight'] for gi in best_new_set)
                 })
 
-        while len(covered) < total_g:
+        while len(covered) < total_g and active_modules:
             best_mod = None
-            best_new = set()
+            best_new = []
             best_score = -1e9
+            next_active = []
 
-            for m in eligible_modules:
-                new_g = set(m['hits'].keys()) - covered
-                if len(new_g) < min_g_recurrence:
+            for m in active_modules:
+                if m['ct'] in used_cts:
                     continue
+                new_g = pick_one_per_roi(m, covered)
+                if len(new_g) < min_g_recurrence:
+                    continue  # Permanently pruned: uncovered distinct datasets can only decrease
+                next_active.append(m)
                 score = scoring_func(m, new_g)
                 if score > best_score:
                     best_score = score
                     best_new = new_g
                     best_mod = m
 
+            active_modules = next_active
             if not best_mod or len(best_new) < min_g_recurrence:
                 break
 
-            covered.update(best_new)
+            best_new_set = set(best_new)
+            covered.update(best_new_set)
+            used_cts.add(best_mod['ct'])
             lbl = f"ES_{len(selected)+1}"
-            for gi in best_new:
+            for gi in best_new_set:
                 g_assignment[gi] = (lbl, best_mod['hits'][gi])
             selected.append({
                 'lbl': lbl,
                 'mod': best_mod['mod'],
-                'new_g': best_new,
+                'new_g': best_new_set,
                 'len': best_mod['len'],
-                'var_gain': sum(g_data[gi]['weight'] for gi in best_new)
+                'var_gain': sum(g_data[gi]['weight'] for gi in best_new_set)
             })
 
         # Compute R2 per dataset

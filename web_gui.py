@@ -219,7 +219,7 @@ def build_illustration_svg(lang='en'):
         b3_sub = "סט מינימלי של חתימות ES ושחזור R²"
         m_direct = "התאמה ישרה (+): אותו כיוון סימנים"
         m_inv = "התאמה הפוכה (-): כל הסימנים הפוכים"
-        m_zero = "0 סתירות סימן בין גנים משותפים"
+        m_zero = "הכלה מלאה + 0 סתירות + 1 לדאטה-סט"
     else:
         t_title = "Analytical Overview: From Surprisal Analysis (SA) Datasets to Minimal ES Signatures"
         b1_title = "1. Collection of SA Datasets"
@@ -230,7 +230,7 @@ def build_illustration_svg(lang='en'):
         b3_sub = "Minimal ES Signature Set & Allocation"
         m_direct = "Direct Match (+): Identical signs"
         m_inv = "Inverse Match (-): Opposite signs"
-        m_zero = "Zero sign contradictions allowed"
+        m_zero = "Full ES containment + 0 contradictions"
 
     return f"""
     <div style="background:#FFFFFF; border:1px solid #CBD5E1; border-radius:10px; padding:14px; margin:14px 0; text-align:center; direction:ltr !important;">
@@ -392,19 +392,19 @@ def get_step1_guide_html(lang='en'):
 
                     <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                         <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#DC2626;">
-                            4. כלל התאמה מחמיר: אפס סתירות סימן (Zero-Contradiction Rule)
+                            4. כלל התאמה מחמיר: הכלה מלאה ואפס סתירות סימן (Full Containment &amp; Zero-Contradiction)
                         </h4>
                         <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                            חתימה נחשבת כמתאימה לווקטור G אם היא מקיימת חפיפה מינימלית ובאחד משני אופנים בלבד: <strong>התאמה ישרה (+)</strong> שבה כל הסמנים המשותפים בעלי סימן זהה, או <strong>התאמה הפוכה (-)</strong> שבה כל הסמנים המשותפים בעלי סימן הפוך בדיוק. אם קיים אפילו סמן יחיד הסותר את הכיוון – ההתאמה נפסלת מיד לחלוטין.
+                            חתימת ES באורך k מתאימה לווקטור G <strong>רק אם כל k הסמנים של החתימה מופיעים בווקטור ה-G</strong> (הכלה מלאה, ללא התאמות חלקיות), ובאחד משני אופנים בלבד: <strong>התאמה ישרה (+)</strong> שבה כל הסמנים בעלי סימן זהה, או <strong>התאמה הפוכה (-)</strong> שבה כל הסמנים בעלי סימן הפוך בדיוק. אם חסר סמן או קיימת סתירת כיוון – ההתאמה נפסלת מיד.
                         </p>
                     </div>
 
                     <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                         <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#059669;">
-                            5. פתרון כיסוי חמדן רב-מטרתי (Hybrid Multi-Objective Set Cover)
+                            5. פתרון כיסוי חמדן רב-מטרתי עם הקצאה חד-ערכית (Strict 1-to-1 Set Cover)
                         </h4>
                         <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                            האלגוריתם פותר איטרטיבית בעיית כיסוי קבוצות (Set Cover). בכל צעד נבחר ה-ES הממקסם את פונקציית המטרה המשולבת: <code>Score(ES) = [&Sigma; w(g)] &times; &radic;|New_Gs|</code>. פונקציה זו מאזנת בין לכידת שונות קינטית גבוהה לבין כיסוי מספר רב של דאטה-סטים. הווקטורים המכוסים ננעלים להקצאה חד-חד-ערכית (ללא כפילויות).
+                            האלגוריתם פותר איטרטיבית בעיית כיסוי קבוצות (Set Cover). בכל צעד נבחרת חתימת ES ייחודית הממקסמת את הציון המשולב: <code>Score(ES) = [&Sigma; w(g)] &times; &radic;|New_Datasets|</code>. נאכפת <strong>חד-ערכיות כפולה</strong>: כל ES יכול להופיע <strong>לכל היותר פעם אחת בכל דאטה-סט</strong> (נבחר וקטור ה-G בעל משקל השונות הגבוה ביותר), וכל וקטור G ננעל לחתימת ES אחת בלבד (התאמה מלאה 1-ל-1 מול מטריצת ההקצאה).
                         </p>
                     </div>
 
@@ -490,19 +490,19 @@ def get_step1_guide_html(lang='en'):
 
                 <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                     <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#DC2626;">
-                        4. Strict Zero-Contradiction Matching Rule
+                        4. Strict Full-ES Containment &amp; Zero-Contradiction Matching Rule
                     </h4>
                     <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                        An ES matches a G-vector only if minimum overlap is satisfied and either: <strong>Direct Match (+)</strong> where all shared features have identical signs, or <strong>Inverse Match (-)</strong> where all shared features have exactly inverted signs. If even a single shared feature contradicts polarity, the match is rejected unconditionally.
+                        An ES of length k matches a G-vector <strong>only if all k features of the ES are present in that G-vector</strong> (100% containment, zero partial overlaps) with either: <strong>Direct Match (+)</strong> where all signs are identical, or <strong>Inverse Match (-)</strong> where all signs are inverted. Missing features or any single sign contradiction reject the match unconditionally.
                     </p>
                 </div>
 
                 <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                     <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#059669;">
-                        5. Hybrid Multi-Objective Greedy Set Cover Solver
+                        5. Strict 1-to-1 Per-Dataset Hybrid Greedy Set Cover Solver
                     </h4>
                     <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                        The greedy solver iteratively selects the ES maximizing <code>Score(ES) = [&Sigma; w(g)] &times; &radic;|New_Gs|</code>, balancing high kinetic variance capture with multi-dataset universality. Covered G-vectors are locked into a 1-to-1 conflict-free allocation matrix.
+                        The greedy solver iteratively selects the unique ES maximizing <code>Score(ES) = [&Sigma; w(g)] &times; &radic;|New_Datasets|</code>. Strict bi-directional uniqueness is enforced: <strong>each ES can match at most ONE G-vector per dataset</strong> (selecting the highest variance weight), and each G-vector is locked to at most ONE ES, guaranteeing exact 1-to-1 parity with the allocation matrix.
                     </p>
                 </div>
 
@@ -545,13 +545,13 @@ def get_param_headers_html(lang='en'):
         p1 = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מינימלי (Min Sequence Length) {info_icon("מספר החלבונים או הגנים המינימלי שייכלל בכל חתימת ES. לדאטה-סטים קטנים מקובל 3, ולדאטה-סטים גדולים (כגון 20,000 גנים) ניתן להגדיר 100, 500 או 1,000+.")}</div>'
         p2 = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מקסימלי (Max Sequence Length) {info_icon("מספר החלבונים או הגנים המקסימלי בחתימת ES בודדת. האלגוריתם יחפש חתימות בטווח שבין המינימום למקסימום.")}</div>'
         p3 = f'<div class="param-header rtl-box" style="direction:rtl;">סף מובהקות במשקל וקטור (Cutoff Loading |G|) {info_icon("סף סינון לחלבונים/גנים בווקטורי ה-G (במטריצות Gvalues). רק גנים/חלבונים שערכם המוחלט |G| גדול או שווה לסף זה ייחשבו פעילים בזנב (+ או -).")}</div>'
-        p4 = f'<div class="param-header rtl-box" style="direction:rtl;">חזרתיות מינימלית בווקטורי G (Min G Recurrence) {info_icon("מספר וקטורי ה-G המינימלי שבהם חתימת ES חייבת להופיע כדי להיחשב מועמדת חוקית (ברירת מחדל: 2 ומעלה, לסינון רעש נקודתי שמופיע בווקטור יחיד).")}</div>'
+        p4 = f'<div class="param-header rtl-box" style="direction:rtl;">חזרתיות מינימלית בין דאטה-סטים (Min Dataset Recurrence) {info_icon("מספר הדאטה-סטים השונים המינימלי שבהם חתימת ES חייבת להופיע (בהכלה מלאה ולכל היותר פעם אחת בכל דאטה-סט) כדי להיבחר (ברירת מחדל: 2 ומעלה).")}</div>'
         p5 = f'<div class="param-header rtl-box" style="direction:rtl;">אסטרטגיית כריית חתימות (Candidate Mining Strategy) {info_icon("בחירת שיטת כריית החתימות: Auto (מחשב דינמית את עומס הצירופים sum C(|G|, k); עד 1,000,000 צירופים מריץ מנייה מלאה, ומעבר לכך כריית חיתוכים מהירה), Force Exact Combinatorial (כפיית מנייה קומבינטורית מלאה), או Force Fast Intersection (כפיית כריית חיתוכים זוגיים מהירה עקבית-סימן).")}</div>'
     else:
         p1 = f'<div class="param-header">Min Sequence Length {info_icon("Minimum number of genes/proteins required in an Exact Sign Signature (ES). Use 3–5 for targeted panels, or 100–1000+ for high-dimensional transcriptomic/proteomic datasets (e.g., 20,000 genes).")}</div>'
         p2 = f'<div class="param-header">Max Sequence Length {info_icon("Maximum number of genes/proteins allowed in a single candidate ES signature. The engine mines recurring signatures between Min and Max length.")}</div>'
         p3 = f'<div class="param-header">Cutoff Loading (|G|) {info_icon("Significance threshold applied to raw Gvalues matrices. Only genes/proteins with absolute loading |G| >= threshold are extracted into the active G+ or G- tails.")}</div>'
-        p4 = f'<div class="param-header">Min G Recurrence {info_icon("Minimum number of distinct G-vectors a signature must match (with zero contradictions) to be eligible for greedy Set Cover selection (default >= 2 filters out singletons).")}</div>'
+        p4 = f'<div class="param-header">Min Dataset Recurrence {info_icon("Minimum number of distinct datasets an ES signature must match (with 100% full containment and at most 1 G-vector per dataset) to be eligible for Set Cover selection (default >= 2 filters out singletons).")}</div>'
         p5 = f'<div class="param-header">Candidate Mining Strategy {info_icon("Mining algorithm control: Auto (computes exact combinatorial load sum C(|G|, k); performs exact enumeration if <= 1,000,000 subsets, otherwise engages fast intersection mining), Force Exact Combinatorial (exhaustive enumeration), or Force Fast Intersection (pairwise concordant intersections).")}</div>'
     return p1, p2, p3, p4, p5
 

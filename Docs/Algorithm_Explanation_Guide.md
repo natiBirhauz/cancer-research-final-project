@@ -38,12 +38,12 @@ $$\ln(X_{i,j}) = \sum_{\alpha=0}^K G_{i,\alpha} \cdot L_{j,\alpha} = \left( G \t
 
 ---
 
-### 4. כלל אפס הסתירות (Zero-Contradiction Matching Rule)
-כאשר בודקים האם חתימה מועמדת $\text{ES}$ מכסה וקטור $G$:
-1. **חפיפה מינימלית:** חייבת להיות חפיפה של לפחות `min_overlap` גנים/חלבונים משותפים בין ה-$\text{ES}$ לבין וקטור ה-$G$.
-2. **התאמה ישרה (`+` Direct Match):** לכל הגנים המשותפים יש **בדיוק אותו סימן** ב-$\text{ES}$ ובווקטור ה-$G$.
-3. **התאמה הפוכה (`-` Inverse Match):** לכל הגנים המשותפים יש **סימן הפוך בדיוק** ב-$\text{ES}$ לעומת וקטור ה-$G$.
-4. **פסילת סתירות:** אם אפילו גן משותף אחד נושא סימן זהה וגן משותף אחר נושא סימן הפוך – זוהי **סתירה רגולטורית**, והחתימה נפסלת מיד עבור אותו וקטור $G$.
+### 4. כלל ההכלה המלאה ואפס הסתירות (Full-ES Containment & Zero-Contradiction Rule)
+כאשר בודקים האם חתימה מועמדת $\text{ES}$ באורך $k$ מכסה וקטור $G$:
+1. **הכלה מלאה ($P_{\text{ES}} \subseteq P_G$):** **כל $k$ הגנים/חלבונים של החתימה** חייבים להופיע בתוך אותו וקטור $G$ (אין התאמות חלקיות כגון 2 מתוך 8).
+2. **התאמה ישרה (`+` Direct Match):** לכל $k$ הגנים בחתימה יש **בדיוק אותו סימן** ב-$\text{ES}$ ובווקטור ה-$G$.
+3. **התאמה הפוכה (`-` Inverse Match):** לכל $k$ הגנים בחתימה יש **סימן הפוך בדיוק** ב-$\text{ES}$ לעומת וקטור ה-$G$.
+4. **פסילת סתירות:** אם חסר גן אחד מהחתימה, או אם אפילו גן אחד סותר את כיוון הסימן – ההתאמה נפסלת מיד עבור אותו וקטור $G$.
 
 ---
 
@@ -64,12 +64,14 @@ $$\ln(X_{i,j}) = \sum_{\alpha=0}^K G_{i,\alpha} \cdot L_{j,\alpha} = \left( G \t
 
 ---
 
-### 6. אלגוריתם ה-Greedy Set Cover ופונקציית המטרה הרב-מטרתית
-כדי לבחור את הסט המינימלי והאיכותי ביותר של חתימות $\text{ES}$, האלגוריתם פותר את בעיית הכיסוי (Set Cover) באופן חמדן איטרטיבי. בכל צעד נבחרת החתימה הממקסמת את הציון הרב-מטרתי (Hybrid Multi-Objective):
+### 6. אלגוריתם ה-Greedy Set Cover, חד-ערכיות בדאטה-סט ופונקציית המטרה
+כדי לבחור את הסט המינימלי והאיכותי ביותר של חתימות $\text{ES}$, האלגוריתם פותר את בעיית הכיסוי (Set Cover) באופן חמדן איטרטיבי תחת **חד-ערכיות כפולה (Strict 1-to-1)**:
+* **לכל היותר וקטור $G$ אחד לכל זוג (דאטה-סט, ES):** חתימת $\text{ES}$ מסוימת לעולם אינה יכולה להופיע פעמיים באותו דאטה-סט/ROI (אם שני וקטורי $G$ באותה דגימה מכילים את החתימה, נבחר רק בעל משקל השונות הגבוה ביותר, והשני נשאר פנוי לייצוג ע"י $\text{ES}$ אחר).
+* **כל וקטור $G$ ננעל לחתימת $\text{ES}$ אחת בלבד** וכל חתימת $\text{ES}$ שנבחרת היא ייחודית (0 כפילויות והתאמה מלאה של 1-ל-1 בין `Per_G_Coverage_Detail` לבין `ES_Conflict_Free_Matrix`).
+* בכל צעד נבחרת החתימה הממקסמת את הציון המשולב:
 $$\text{Score}(\text{ES}) = \left[ \sum_{g \in \text{New}(\text{ES})} w(g) \right] \times \sqrt{|\text{New}(\text{ES})|}$$
 * האיבר $\sum w(g)$ מבטיח תעדוף של וקטורי $G$ הנושאים שונות ואנרגיה גבוהה בדאטה-סטים.
-* האיבר $\sqrt{|\text{New}(\text{ES})|}$ מבטיח בחירה של חתימות אוניברסליות המכסות מספר רב של וקטורים בדאטה-סטים שונים.
-* ברגע שווקטור $G$ מכוסה על ידי חתימת $\text{ES}$, הוא ננעל ומוקצה לה באופן חד-חד-ערכי (0 כפילויות).
+* האיבר $\sqrt{|\text{New}(\text{ES})|}$ מבטיח בחירה של חתימות המכסות מספר רב של דאטה-סטים שונים (כאשר $|\text{New}(\text{ES})|$ שווה בדיוק למספר הדאטה-סטים השונים שמתווספים בצעד זה).
 
 ---
 
@@ -141,5 +143,5 @@ Each process vector $G_k$ carries a normalized variance weight $w(g_k) = \|L_k\|
 - **Force Exact Combinatorial:** Explicitly forces full subset enumeration $\binom{|G|}{k}$ across all G-vectors.
 - **Force Fast Intersection Mining:** Explicitly computes direct ($+$) and inverse ($-$) concordant pairwise intersections without combinatorial bottleneck.
 
-### 4. Multi-Objective Greedy Set Cover & R² Verification
-At each step, the greedy solver selects the candidate ES maximizing $\text{Score}(\text{ES}) = \left[\sum_{g \in \text{New}(\text{ES})} w(g)\right] \times \sqrt{|\text{New}(\text{ES})|}$, locking covered G-vectors into a conflict-free 1-to-1 allocation matrix and verifying reconstruction accuracy via $R^2_{\text{optimal}}$ and $\Delta R^2 = R^2_{\text{full}} - R^2_{\text{optimal}}$.
+### 4. Full-ES Containment, Strict 1-to-1 Per-Dataset Set Cover & R² Verification
+An ES of length $k$ matches a G-vector **only via 100% full containment** ($P_{\text{ES}} \subseteq P_G$, zero partial matches and zero sign contradictions). At each greedy step, the solver selects the unique ES maximizing $\text{Score}(\text{ES}) = \left[\sum_{g \in \text{New}(\text{ES})} w(g)\right] \times \sqrt{|\text{New}(\text{ES})|}$ subject to strict bi-directional uniqueness: **at most 1 G-vector per `(Dataset, ES)` pair** (highest variance weight if multiple match) and **at most 1 ES per G-vector**, guaranteeing exact 1-to-1 consistency with `ES_Conflict_Free_Matrix` and quantitative verification via $R^2_{\text{optimal}}$ and $\Delta R^2 = R^2_{\text{full}} - R^2_{\text{optimal}}$.
