@@ -28,6 +28,7 @@ Capabilities:
 """
 
 import os
+import io
 import re
 import glob
 import time
@@ -36,6 +37,7 @@ import html
 import zipfile
 import tempfile
 import shutil
+import xml.etree.ElementTree as ET
 from collections import defaultdict
 from itertools import combinations
 import numpy as np
@@ -103,12 +105,146 @@ def compute_r2_vectorized(X_log, G, L, ss_tot_threshold=1e-3):
     return float(np.mean(r2_cells))
 
 
+def _classify_xlsx_fast(source):
+    """
+    Ultra-fast pre-screen for .xlsx files (reads ONLY xl/workbook.xml and row 1
+    of sheet1.xml without loading the full workbook into pandas/openpyxl).
+    Skips large non-SA spreadsheets (e.g., 30MB raw single-cell matrices, barcodes,
+    transposed tables) in milliseconds.
+    Returns: 'sa_matrix', 'tail_table', or None (not a valid SA input file).
+    """
+    try:
+        if hasattr(source, 'seek'):
+            source.seek(0)
+        with zipfile.ZipFile(source, 'r') as zf:
+            names = set(zf.namelist())
+            if 'xl/workbook.xml' not in names:
+                return None
+
+            # 1. Inspect sheet names (~1 KB XML) for Format A (Gvalues + Lambavalues)
+            wb_root = ET.fromstring(zf.read('xl/workbook.xml'))
+            sheets = []
+            for elem in wb_root.iter():
+                if elem.tag.rsplit('}', 1)[-1] == 'sheet':
+                    nm = elem.attrib.get('name', '').strip().lower()
+                    if nm:
+                        sheets.append(nm)
+            has_g = any('gvalue' in s or s == 'g' for s in sheets)
+            has_l = any('lambavalue' in s or s == 'l' or 'lambda' in s for s in sheets)
+            if has_g and has_l:
+                return 'sa_matrix'
+
+            # 2. Stream ONLY row 1 of sheet 1 to detect Format B (G1+, G1-, ...)
+            sheet_candidates = sorted(
+                n for n in names if re.match(r'^xl/worksheets/sheet\d+\.xml$', n)
+            )
+            if not sheet_candidates:
+                return None
+
+            first_row_s_idxs = set()
+            first_row_inline = []
+            with zf.open(sheet_candidates[0]) as sf:
+                in_first_row = False
+                for event, elem in ET.iterparse(sf, events=('start', 'end')):
+                    tag = elem.tag.rsplit('}', 1)[-1]
+                    if event == 'start' and tag == 'row':
+                        in_first_row = True
+                    elif event == 'end' and tag == 'c' and in_first_row:
+                        ctype = elem.attrib.get('t', '')
+                        if ctype == 's':
+                            for child in elem:
+                                if child.tag.rsplit('}', 1)[-1] == 'v' and child.text and child.text.isdigit():
+                                    first_row_s_idxs.add(int(child.text))
+                        elif ctype in ('inlineStr', 'str'):
+                            txt = ''.join(elem.itertext()).strip()
+                            if txt:
+                                first_row_inline.append(txt)
+                    elif event == 'end' and tag == 'row':
+                        break
+
+            if any(re.match(r'^G\d+[+-]$', x) for x in first_row_inline):
+                return 'tail_table'
+            if not first_row_s_idxs or 'xl/sharedStrings.xml' not in names:
+                return None
+
+            max_idx = max(first_row_s_idxs)
+            idx = 0
+            with zf.open('xl/sharedStrings.xml') as ssf:
+                for _, elem in ET.iterparse(ssf, events=('end',)):
+                    if elem.tag.rsplit('}', 1)[-1] == 'si':
+                        if idx in first_row_s_idxs:
+                            txt = ''.join(elem.itertext()).strip()
+                            if re.match(r'^G\d+[+-]$', txt):
+                                return 'tail_table'
+                        idx += 1
+                        elem.clear()
+                        if idx > max_idx:
+                            break
+            return None
+    except Exception:
+        return None
+    finally:
+        if hasattr(source, 'seek'):
+            try:
+                source.seek(0)
+            except Exception:
+                pass
+
+
+def _derive_sample_name(rel_path, existing_names):
+    """
+    Derives a clean, unique dataset/ROI name from a file path or ZIP member path.
+    Handles both flat files ('P1_ROI_03.xlsx' -> 'P1_ROI_03') and nested lab
+    hierarchies ('P1/ROI_03/surprisal analysis/tail_proteins.xlsx' -> 'P1_ROI_03').
+    """
+    norm = rel_path.replace('\\', '/').strip('/')
+    parts = [p for p in norm.split('/') if p]
+    if not parts:
+        base_candidate = "Dataset"
+    else:
+        fname = parts[-1]
+        base_name = os.path.splitext(fname)[0].strip()
+        generic_files = {'data', 'dataset', 'tail_proteins', 'tails', 'sa', 'sa_data'}
+        generic_dirs = {
+            'surprisal analysis', 'surprisal_analysis', 'sa', 'data', 'output',
+            'results', 'all patients (without isotope)', 'all_patients', 'input'
+        }
+        dir_parts = [
+            p.strip() for p in parts[:-1]
+            if p.strip().lower() not in generic_dirs
+            and not p.strip().lower().startswith('sa_es_upload_')
+            and not re.match(r'^[a-zA-Z]:$', p.strip())
+        ]
+        if base_name.lower() in generic_files:
+            if len(dir_parts) >= 2:
+                # e.g. P1 + ROI_03 -> P1_ROI_03 (avoid duplicating prefix if already present)
+                p_prev, p_last = dir_parts[-2], dir_parts[-1]
+                base_candidate = p_last if p_last.lower().startswith(p_prev.lower() + '_') else f"{p_prev}_{p_last}"
+            elif len(dir_parts) == 1:
+                base_candidate = dir_parts[-1]
+            else:
+                base_candidate = base_name
+        else:
+            base_candidate = base_name
+            if base_candidate in existing_names and dir_parts:
+                base_candidate = f"{dir_parts[-1]}_{base_name}"
+
+    sample_name = base_candidate
+    suffix = 2
+    while sample_name in existing_names:
+        sample_name = f"{base_candidate}_{suffix}"
+        suffix += 1
+    return sample_name
+
+
 def parse_excel_sample(file_path, sample_name, threshold=0.05, min_overlap=2):
     """
-    Parses a single Excel file containing either:
+    Parses a single Excel file (or BytesIO stream) containing either:
     1. 'Gvalues' and 'Lambavalues' sheets (Surprisal Analysis Matrix)
     2. A tail_proteins sheet (columns with G*+ and G*-)
     """
+    if hasattr(file_path, 'seek'):
+        file_path.seek(0)
     xl = pd.ExcelFile(file_path)
     sheet_names_lower = [s.lower() for s in xl.sheet_names]
 
@@ -252,60 +388,108 @@ def parse_excel_sample(file_path, sample_name, threshold=0.05, min_overlap=2):
 def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_overlap=2):
     """
     Ingests user-supplied Excel files, ZIP archives, or directories.
+    Uses ultra-fast XML pre-screening (_classify_xlsx_fast) to skip non-SA Excel
+    files without loading them into memory, avoids extracting non-SA files from
+    ZIP archives, and prevents duplicate loading when secondary tail variants
+    (e.g. G_tail_4_proteins.xlsx) coexist with tail_proteins.xlsx in the same folder.
     """
     all_g_data = []
     all_roi_info = {}
-    temp_dirs_to_clean = []
+    skipped_invalid = 0
 
-    files_to_process = []
-    if file_paths:
-        if isinstance(file_paths, str):
-            file_paths = [file_paths]
-        for fp in file_paths:
-            if fp.lower().endswith('.zip'):
-                td = tempfile.mkdtemp(prefix='sa_es_upload_')
-                temp_dirs_to_clean.append(td)
-                with zipfile.ZipFile(fp, 'r') as zf:
-                    zf.extractall(td)
-                for root, _, files in os.walk(td):
-                    for f in sorted(files):
-                        if f.lower().endswith(('.xlsx', '.xls')) and not f.startswith('~$'):
-                            files_to_process.append(os.path.join(root, f))
-            elif fp.lower().endswith(('.xlsx', '.xls')) and not os.path.basename(fp).startswith('~$'):
-                files_to_process.append(fp)
+    # Auxiliary secondary tail filenames to ignore when canonical tail_proteins.xlsx exists in same folder
+    auxiliary_tail_names = {'g_tail_4_proteins.xlsx', 'g_tail_4_proteins.xls'}
 
-    if folder_path and os.path.isdir(folder_path):
-        for root, _, files in os.walk(folder_path):
-            for f in sorted(files):
-                if f.lower().endswith(('.xlsx', '.xls')) and not f.startswith('~$'):
-                    files_to_process.append(os.path.join(root, f))
-
-    if not files_to_process:
-        raise ValueError("No valid Excel spreadsheet files (.xlsx / .xls) found in the uploaded input.")
-
-    for fpath in files_to_process:
-        parent_dir = os.path.basename(os.path.dirname(fpath))
-        base_name = os.path.splitext(os.path.basename(fpath))[0]
-        sample_name = parent_dir if (base_name.lower() in ('data', 'dataset', 'tail_proteins') and parent_dir and not parent_dir.startswith('sa_es_upload_')) else base_name
-        # Ensure unique sample_name if multiple files share base_name
-        if sample_name in all_roi_info and parent_dir:
-            sample_name = f"{parent_dir}_{base_name}"
-
+    def _process_source(source_obj, rel_path, is_xlsx=True):
+        nonlocal skipped_invalid
+        if is_xlsx:
+            kind = _classify_xlsx_fast(source_obj)
+            if kind is None:
+                skipped_invalid += 1
+                return
+        sample_name = _derive_sample_name(rel_path, all_roi_info)
         try:
-            s_info, s_g_vecs = parse_excel_sample(fpath, sample_name, threshold=threshold, min_overlap=min_overlap)
+            s_info, s_g_vecs = parse_excel_sample(
+                source_obj, sample_name, threshold=threshold, min_overlap=min_overlap
+            )
             if s_g_vecs:
                 all_roi_info[sample_name] = s_info
                 for g in s_g_vecs:
                     g['g_idx'] = len(all_g_data)
                     all_g_data.append(g)
+            else:
+                skipped_invalid += 1
         except Exception as e:
-            print(f"Warning: Failed parsing file {fpath}: {e}")
+            skipped_invalid += 1
+            print(f"Warning: Failed parsing file {rel_path}: {e}")
 
-    for td in temp_dirs_to_clean:
-        try:
-            shutil.rmtree(td, ignore_errors=True)
-        except Exception:
-            pass
+    found_any_excel = False
+
+    if file_paths:
+        if isinstance(file_paths, str):
+            file_paths = [file_paths]
+        for fp in file_paths:
+            if fp.lower().endswith('.zip'):
+                with zipfile.ZipFile(fp, 'r') as zf:
+                    # Group Excel members by directory to detect canonical tail_proteins.xlsx
+                    members = []
+                    dir_files_lower = defaultdict(set)
+                    for info in zf.infolist():
+                        if info.is_dir():
+                            continue
+                        mname = info.filename.replace('\\', '/')
+                        if '__MACOSX/' in mname:
+                            continue
+                        fname = os.path.basename(mname)
+                        if fname.startswith('~$') or fname.startswith('.'):
+                            continue
+                        if fname.lower().endswith(('.xlsx', '.xls')):
+                            found_any_excel = True
+                            mdir = os.path.dirname(mname)
+                            dir_files_lower[mdir].add(fname.lower())
+                            members.append((mname, mdir, fname, info))
+
+                    members.sort(key=lambda x: x[0])
+                    for mname, mdir, fname, info in members:
+                        fn_low = fname.lower()
+                        if fn_low in auxiliary_tail_names and 'tail_proteins.xlsx' in dir_files_lower[mdir]:
+                            skipped_invalid += 1
+                            continue
+                        is_xlsx = fn_low.endswith('.xlsx')
+                        try:
+                            raw_bytes = zf.read(info)
+                            buf = io.BytesIO(raw_bytes)
+                            _process_source(buf, mname, is_xlsx=is_xlsx)
+                        except Exception as e:
+                            skipped_invalid += 1
+                            print(f"Warning: Failed reading ZIP member {mname}: {e}")
+            elif fp.lower().endswith(('.xlsx', '.xls')) and not os.path.basename(fp).startswith('~$'):
+                found_any_excel = True
+                _process_source(fp, os.path.basename(fp), is_xlsx=fp.lower().endswith('.xlsx'))
+
+    if folder_path and os.path.isdir(folder_path):
+        for root, _, files in os.walk(folder_path):
+            files_lower = {f.lower() for f in files}
+            has_canonical_tail = 'tail_proteins.xlsx' in files_lower
+            for f in sorted(files):
+                if f.startswith('~$') or f.startswith('.'):
+                    continue
+                fn_low = f.lower()
+                if not fn_low.endswith(('.xlsx', '.xls')):
+                    continue
+                found_any_excel = True
+                if fn_low in auxiliary_tail_names and has_canonical_tail:
+                    skipped_invalid += 1
+                    continue
+                fpath = os.path.join(root, f)
+                rel = os.path.relpath(fpath, folder_path)
+                _process_source(fpath, rel, is_xlsx=fn_low.endswith('.xlsx'))
+
+    if not found_any_excel:
+        raise ValueError("No valid Excel spreadsheet files (.xlsx / .xls) found in the uploaded input.")
+
+    if skipped_invalid > 0:
+        print(f"[Ingest] Loaded {len(all_roi_info)} valid SA dataset(s); skipped {skipped_invalid} non-SA / auxiliary Excel file(s).")
 
     if not all_g_data:
         raise ValueError("Could not extract any valid G-vectors from the provided files. Please verify that the Excel sheets match Format A (Gvalues/Lambavalues) or Format B (G1+/G1- Tails).")
