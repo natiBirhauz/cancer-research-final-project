@@ -2,7 +2,7 @@
 
 A general computational framework and interactive Web GUI for analyzing any collection of datasets decomposed via **Surprisal Analysis (SA)** that share common proteins or genes (proteomics, transcriptomics/RNA-seq, single-cell or bulk cohorts).
 
-The platform extracts active process vectors ($G_1, G_2, \dots, G_k$), discovers a **minimal, conflict-free set of Exact Sign Signatures (ES)** under **strict 100% Full-ES Containment** ($P_{\text{ES}} \subseteq P_G$, zero partial overlaps, zero sign contradictions) and **strict 1-to-1 per-dataset uniqueness** (at most one $G$-vector per `(Dataset, ES)` pair and at most one `ES` per $G$-vector), and evaluates reconstruction quality via the determination coefficient ($R^2$).
+The platform extracts active process tails automatically via the lab's **Geometric Elbow algorithm** (`find_tails_geometric` / `tail_proteins`, default `0.5%–20.0%` per side), discovers a **minimal, conflict-free set of Exact Sign Signatures (ES)** under **strict 100% Full-ES Containment** ($P_{\text{ES}} \subseteq P_G$, zero partial overlaps, zero sign contradictions), **strict 1-to-1 per-sample orthogonality** (at most one $G$-vector per `(Dataset, ES)` pair and at most one `ES` per $G$-vector), and **Best-Fit Representative Selection during the algorithm** (`compute_es_g_fit`: overlap ratio $\rightarrow$ tail energy alignment $\rightarrow$ loading magnitude), stopping cleanly once no remaining ES recurs in $\ge 2$ distinct samples, and computes Coverage, Variance, and $R^2$ strictly over the identified representative $G$-vectors.
 
 ---
 
@@ -41,10 +41,11 @@ Open your browser at `http://127.0.0.1:7860`.
    - Estimated execution time.
 4. **Hover Information Tooltips (`ⓘ`):**
    Every execution parameter, summary metric card, and deliverable file includes an `ⓘ` icon with a hover explanation popup.
-5. **Adaptive Candidate ES Mining Engine (Exact Combinatorics vs Fast Intersection):**
-   - **Auto (Dynamic Load Balancing):** Computes total combinatorial subsets $\sum \binom{|G|}{k}$. Performs complete exact enumeration if $\le 1,000,000$ subsets, and safely engages sign-consistent intersection mining on high-dimensional omics.
+5. **Adaptive Candidate ES Mining Engine & Exact Dirty-Set Heap Solver:**
+   - **Auto (Dynamic Load Balancing):** Computes total combinatorial subsets $\sum \binom{|G|}{k}$. Performs fast sorted-once exact enumeration if $\le 3,500,000$ subsets, and safely engages sign-consistent intersection mining on high-dimensional omics.
    - **Force Exact Combinatorial:** Exhaustive subset enumeration across all G-vectors.
    - **Force Fast Intersection Mining:** Fast pairwise concordant intersection mining in polynomial time.
+   - **Exact Incremental Dirty-Set Max-Heap:** Recomputes only candidate ES modules whose currently-picked representative $G$-vector was covered in the previous iteration (~15× speedup with 100% bit-for-bit mathematical equivalence).
 6. **Interactive Visualizations & Standalone HTML Summary Report:**
    - **ES Signatures Bar & Cumulative Coverage Chart:** Visualizes covered $G$-vectors (Direct `+` vs Inverse `-`), signature lengths, and cumulative coverage (%).
    - **Conflict-Free Allocation Heatmap:** Interactive color-coded matrix (`Datasets × Selected ES Signatures`).
@@ -92,13 +93,13 @@ Users can interactively inspect, search, and sort all underlying tables directly
 
 Upload `.xlsx` / `.xls` files or a `.zip` archive containing multiple dataset folders:
 
-### Format A: Full Surprisal Analysis Workbooks
-An Excel workbook (`.xlsx`) per dataset containing two sheets:
-- **`Gvalues`:** Feature loading matrix (rows = genes/proteins, columns = $G_0, G_1, \dots, G_k$).
-- **`Lambavalues`:** Amplitude matrix (rows = cells/samples, columns = $L_0, L_1, \dots, L_k$).
+### Format A: Full Surprisal Analysis Workbooks or Paired `G.xlsx` + `L.xlsx` Folders
+An Excel workbook (`.xlsx`) per dataset containing `Gvalues` + `Lambavalues` sheets, **or** nested ROI folders containing paired `G.xlsx` + `L.xlsx` files (optionally alongside `tail_proteins.xlsx` to scope active significant $G$-indices):
+- **`Gvalues` / `G.xlsx`:** Continuous feature loading matrix (rows = genes/proteins, columns = $G_0, G_1, \dots, G_k$) processed automatically by the **Geometric Elbow tail detector** (`find_tails_geometric`).
+- **`Lambavalues` / `L.xlsx`:** Amplitude matrix (rows = cells/samples, columns = $L_0, L_1, \dots, L_k$) read via fast exact XML numeric parsing (~8.5× faster than openpyxl DOM) to compute variance weights $w(g)$ and representative-only $R^2$.
 
-### Format B: Extracted Tail Tables
-An Excel workbook (`.xlsx`) with columns named `G1+, G1-, G2+, G2-, ..., Gk+, Gk-`, listing active genes/proteins per process tail.
+### Format B: Pre-Extracted Tail Tables
+An Excel workbook (`.xlsx`) with columns named `G1+, G1-, G2+, G2-, ..., Gk+, Gk-`, listing active genes/proteins per process tail (when `L`-matrices are absent, $R^2$ is reported honestly as `N/A`).
 
 ---
 
@@ -106,7 +107,7 @@ An Excel workbook (`.xlsx`) with columns named `G1+, G1-, G2+, G2-, ..., Gk+, Gk
 
 | Deliverable File | Description |
 | :--- | :--- |
-| **`Optimal_ES_Result.xlsx`** | **Unified Master Workbook (5 non-redundant sheets):**<br>1. `Summary` – Run parameters & overall metrics<br>2. `Optimal_ES_SetCover` – Selected minimal ES signatures, coverage & variance<br>3. `ES_Conflict_Free_Matrix` – Dataset $\times$ ES allocation matrix (0 conflicts)<br>4. `Per_Dataset_Coverage_and_R2` – Unified coverage, variance & $R^2$ fidelity per dataset<br>5. `Per_G_Coverage_Detail` – Detailed assignment, orientation (`+`/`-`) & overlap per $G$-vector |
+| **`Optimal_ES_Result.xlsx`** | **Unified Master Workbook (5 non-redundant sheets):**<br>1. `Summary` – Run parameters (Geometric Elbow bounds, Best-Fit rule), sample coverage & representative-only metrics<br>2. `Optimal_ES_SetCover` – Selected minimal ES signatures, coverage, variance & `Mean_Fit_%`<br>3. `ES_Conflict_Free_Matrix` – Direct 1-to-1 Dataset $\times$ ES allocation matrix (0 conflicts)<br>4. `Per_Dataset_Coverage_and_R2` – Unified representative-only coverage, variance & $R^2$ fidelity per dataset (`N/A` if no `L`)<br>5. `Per_G_Coverage_Detail` – Detailed assignment, orientation (`+`/`-`) & overlap per $G$-vector |
 | **`Analysis_Summary_Report.html`** | Standalone visual HTML summary report with execution parameters, KPI cards, ES bar chart, Conflict-Free Heatmap, and core tables. |
 | **`Deliverables_Bundle.zip`** | Consolidated ZIP archive containing all generated deliverables. |
 | **`Anchor_Strategies_Comparison.xlsx`** | *(Optional / Advanced)* Overview table comparing 5 greedy anchor strategies side-by-side. |

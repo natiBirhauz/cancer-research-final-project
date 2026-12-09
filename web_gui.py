@@ -349,9 +349,9 @@ def get_step1_guide_html(lang='en'):
             </h2>
             <p style="font-size:0.96rem; line-height:1.7; color:#1E293B;">
                 פלטפורמה זו מנתחת אוסף דאטה-סטים שעברו פירוק <strong>Surprisal Analysis (SA)</strong> ומכילים סמנים משותפים.
-                בכל דאטה-סט קיימים וקטורי תהליכים כיווניים (<strong>G1, G2, ..., Gk</strong>) שבהם סמנים בעלי משקל משמעותי מקבלים סימן פלוס (<code>+</code>) או מינוס (<code>-</code>).
-                האלגוריתם מוצא את <strong>הקבוצה המינימלית של חתימות סימנים מדויקות (Exact Sign Signatures - ES)</strong> החוזרות בין הדאטה-סטים
-                ללא סתירות סימן, תוך הקצאה חד-חד-ערכית ושחזור מלא של המערכת (מדד <strong>R²</strong>).
+                בכל דגימה, וקטורי ה-<strong>G (G1, G2, ..., Gk)</strong> הם תהליכים ביולוגיים בלתי תלויים ואורתוגונליים זה לזה.
+                האלגוריתם מאתר אוטומטית את חלבוני הזנב בכל וקטור באמצעות <strong>זיהוי מרפק גיאומטרי (Geometric Elbow)</strong>,
+                מוצא <strong>סט מינימלי של חתימות כיווניות מדויקות (Exact Sign Signatures - ES)</strong> שחוזרות ב-2 דגימות ומעלה בהתאמה חד-חד-ערכית (1-ל-1) לפי <strong>טיב ההתאמה הטוב ביותר (Best-Fit)</strong>, ומחשב את הכיסוי, השונות ודיוק השחזור (<strong>R²</strong>) אך ורק על הווקטורים המייצגים שזוהו.
             </p>
 
             {svg_illust}
@@ -361,14 +361,14 @@ def get_step1_guide_html(lang='en'):
                 <h3 style="margin:0 0 14px 0; font-size:1.1rem; color:#0F172A; border-bottom:1px solid #CBD5E1; padding-bottom:6px;">
                     🔬 פירוט מלא של שלבי הפעולה של האלגוריתם
                 </h3>
-                
+
                 <div style="display:grid; grid-template-columns:1fr; gap:12px;">
                     <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                         <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#1E3A8A;">
-                            1. חילוץ זנבות כיווניים וחישוב משקלי שונות קינטית w(g)
+                            1. זיהוי זנבות אוטומטי בשיטת מרפק גיאומטרי (Geometric Elbow) וחישוב משקלי שונות w(g)
                         </h4>
                         <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                            מתוך מטריצות ה-SA נשלפים וקטורי הסטייה (G1..Gk). חלבונים שערכם המוחלט עובר את סף הטעינה (|G| &ge; Cutoff) מסווגים לזנב חיובי (<code>G+</code>, ביטוי-יתר) או לזנב שלילי (<code>G-</code>, דיכוי). לכל וקטור מחושב משקל שונות יחסי מתוך משרעות ה-L: <code>w(g) = ||L||² / &Sigma;||L||²</code>, המייצג את תרומתו לאנרגיית הסטייה של המערכת.
+                            במקום סף טעינה קבוע, לכל וקטור G מתבצע מיון ערכים, איתור נקודת חציית האפס, ומציאת <strong>נקודת המרפק (Elbow)</strong> הרחוקה ביותר מהישר המחבר את הקצוות בכל חצי (זנב שלילי <code>G-</code> וזנב חיובי <code>G+</code>), בגבולות <code>min_tail_pct</code>–<code>max_tail_pct</code> (ברירת מחדל: 0.5%–20%). כך גודל הזנב נקבע אדפטיבית מהדאטה עצמו. לכל וקטור מחושב משקל השונות היחסי: <code>w(g) = ||L||² / &Sigma;||L||²</code>.
                         </p>
                     </div>
 
@@ -377,7 +377,7 @@ def get_step1_guide_html(lang='en'):
                             2. נרמול לצורה קנונית אחידה (Canonical Inversion Invariance)
                         </h4>
                         <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                            בפירוק SVD מתקיים השוויון <code>G &times; Lᵀ = (-G) &times; (-L)ᵀ</code>, ולכן חתימה הפוכה בסימניה שקולה לחלוטין לחתימה המקורית. כל חתימה מנורמלת לצורה קנונית: הסמנים ממוינים אלפביתית, ואם הסמן הראשון שלילי, כל הסימנים מתהפכים. צעד זה מונע כפילויות ומאחד מודולים זהים שנבדלים רק בכיוון הציר.
+                            בפירוק SVD מתקיים השוויון <code>G &times; Lᵀ = (-G) &times; (-L)ᵀ</code>, ולכן חתימה הפוכה בסימניה שקולה לחלוטין לחתימה המקורית. כל חתימה מנורמלת לצורה קנונית: הסמנים ממוינים אלפביתית, ואם הסמן הראשון שלילי, כל הסימנים מתהפכים. צעד זה מונע כפילויות ומאחד כיוונים ביולוגיים זהים.
                         </p>
                     </div>
 
@@ -386,34 +386,34 @@ def get_step1_guide_html(lang='en'):
                             3. מנוע כריית חתימות מותאם עומס חישובי (Adaptive Mining Engine)
                         </h4>
                         <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                            המשתמש שולט במצב הכרייה: <strong>Auto</strong> (חישוב מדויק של העומס הקומבינטורי &Sigma;C(|G|, k); אם המרחב הוא עד מיליון צירופים מתבצעת מנייה מלאה, ובמערכות ענק של אלפי גנים המערכת עוברת אוטומטית לכריית חיתוכים כדי למנוע קריסת זיכרון), <strong>Force Exact Combinatorial</strong> (כפיית מנייה קומבינטורית מלאה), או <strong>Force Fast Intersection Mining</strong> (כפיית כריית חיתוכים מהירה עקבית-סימן).
+                            המשתמש שולט במצב הכרייה: <strong>Auto</strong> (חישוב העומס הקומבינטורי &Sigma;C(|G|, k); עד 3.5 מיליון צירופים מתבצעת מנייה מלאה מדויקת בשניות בודדות, ובמערכות ענק של אלפי גנים המערכת עוברת אוטומטית לכריית חיתוכים מהירה), <strong>Force Exact Combinatorial</strong> (כפיית מנייה מלאה), או <strong>Force Fast Intersection Mining</strong> (כפיית כריית חיתוכים עקבית-סימן).
                         </p>
                     </div>
 
                     <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                         <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#DC2626;">
-                            4. כלל התאמה מחמיר: הכלה מלאה ואפס סתירות סימן (Full Containment &amp; Zero-Contradiction)
+                            4. כלל אורתוגונליות, הכלה מלאה ואפס סתירות (Orthogonal 1-to-1 Full Containment)
                         </h4>
                         <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                            חתימת ES באורך k מתאימה לווקטור G <strong>רק אם כל k הסמנים של החתימה מופיעים בווקטור ה-G</strong> (הכלה מלאה, ללא התאמות חלקיות), ובאחד משני אופנים בלבד: <strong>התאמה ישרה (+)</strong> שבה כל הסמנים בעלי סימן זהה, או <strong>התאמה הפוכה (-)</strong> שבה כל הסמנים בעלי סימן הפוך בדיוק. אם חסר סמן או קיימת סתירת כיוון – ההתאמה נפסלת מיד.
+                            כל סמני ה-ES חייבים להופיע יחד <strong>באותו וקטור G בודד</strong> בדגימה (לא ניתן לערבב סמנים מ-G1 ו-G3 באותה דגימה, אך מותר שה-ES יופיע ב-G1 בדגימה אחת וב-G3 בדגימה אחרת), בהכלה מלאה של 100% ובסימן עקבי ישר (<code>+</code>) או הפוך (<code>-</code>). כל ES משויך לווקטור G <strong>אחד לכל היותר</strong> בכל דגימה, וכל וקטור G משויך ל-ES <strong>אחד לכל היותר</strong>.
                         </p>
                     </div>
 
                     <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                         <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#059669;">
-                            5. פתרון כיסוי חמדן רב-מטרתי עם הקצאה חד-ערכית (Strict 1-to-1 Set Cover)
+                            5. בחירת נציג לפי טיב ההתאמה (Best-Fit) וכיסוי חמדן עם עצירה ב-r &lt; 2
                         </h4>
                         <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                            האלגוריתם פותר איטרטיבית בעיית כיסוי קבוצות (Set Cover). בכל צעד נבחרת חתימת ES ייחודית הממקסמת את הציון המשולב: <code>Score(ES) = [&Sigma; w(g)] &times; &radic;|New_Datasets|</code>. נאכפת <strong>חד-ערכיות כפולה</strong>: כל ES יכול להופיע <strong>לכל היותר פעם אחת בכל דאטה-סט</strong> (נבחר וקטור ה-G בעל משקל השונות הגבוה ביותר), וכל וקטור G ננעל לחתימת ES אחת בלבד (התאמה מלאה 1-ל-1 מול מטריצת ההקצאה).
+                            במהלך האלגוריתם עצמו, כאשר ES מתאים ליותר מווקטור G פנוי אחד באותה דגימה, הנציג נבחר לפי <strong>טיב ההתאמה הגבוה ביותר</strong> (יחס חפיפה <code>|P_e|/|P_g|</code>, יחס אנרגיית הזנב ועוצמת הטעינה). בכל איטרציה נבחר ה-ES הממקסם <code>Score(ES) = [&Sigma; w(g)] &times; &radic;|New_Datasets|</code>. האלגוריתם עוצר ברגע שאין עוד ES החוזר בלפחות 2 דגימות שונות (אין כפיית כיסוי 100%).
                         </p>
                     </div>
 
                     <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                         <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#7C3AED;">
-                            6. הערכת דיוק שחזור ובקרת איכות (R² Fidelity &amp; Compression Loss &Delta;R²)
+                            6. מדדים מדויקים על הווקטורים המייצגים בלבד (Coverage, Variance &amp; R²)
                         </h4>
                         <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                            לכל דאטה-סט מחושב שחזור R² מלא תוך שימוש בכל רכיבי ה-G, לעומת שחזור R² אופטימלי הנשען אך ורק על וקטורי ה-G שיוצגו ע"י חתימות ה-ES שנבחרו. קנס הדחיסה (<code>&Delta;R² = R²_full - R²_opt</code>) מאפשר לאמת מתמטית שצמצום המימדים שמר על המידע המקורי בדיוק גבוה (&Delta;R² &lt; 0.05).
+                            אחוז הכיסוי, השונות המוסברת ומדד השחזור <code>R²</code> מחושבים אך ורק על <strong>הווקטורים המייצגים</strong> שהאלגוריתם הקצה בפועל (בהתאמה מלאה 1-ל-1 למטריצת ההקצאה). אם הועלו קובצי זנבות בלבד ללא מטריצת <code>L</code>, מדדי ה-<code>R²</code> מוצגים בשקיפות כ-<code>N/A</code>.
                         </p>
                     </div>
                 </div>
@@ -423,16 +423,16 @@ def get_step1_guide_html(lang='en'):
                 <div style="border:1px solid #CBD5E1; border-radius:8px; padding:14px; background:#F8FAFC;">
                     <h3 style="margin:0 0 8px 0; font-size:1.05rem; color:#0F172A;">📂 אילו קבצי קלט נתמכים?</h3>
                     <ul style="padding-right:18px; margin:0; font-size:0.9rem; line-height:1.65;">
-                        <li><strong>פורמט א' (מטריצות SA מלאות – Gvalues &amp; Lambavalues):</strong> קובץ Excel לכל דאטה-סט הכולל גיליון <code>Gvalues</code> (שורות = סמנים, עמודות = <code>G0..Gk</code>) וגיליון <code>Lambavalues</code> (עמודות = <code>L0..Lk</code>). מאפשר חישוב מלא של משקלי השונות ומדד השחזור R².</li>
+                        <li><strong>פורמט א' (מטריצות SA מלאות – Gvalues/Lambavalues או זוגות G.xlsx + L.xlsx):</strong> מפעיל זיהוי זנבות אוטומטי בשיטת המרפק הגיאומטרי ומחשב במדויק משקלי שונות ו-R².</li>
                         <li><strong>פורמט ב' (טבלאות זנבות – Tail Tables):</strong> קובץ Excel עם עמודות <code>G1+, G1-, G2+, G2-...</code> המפרטות את הסמנים הפעילים בכל זנב.</li>
-                        <li>ניתן להעלות מספר קבצי Excel יחד או קובץ <code>.zip</code> המכיל תיקיות של דאטה-סטים.</li>
+                        <li>ניתן להעלות מספר קבצי Excel יחד או קובץ <code>.zip</code> המכיל תיקיות של דאטה-סטים (קבצים לא רלוונטיים מדולגים אוטומטית).</li>
                     </ul>
                 </div>
                 <div style="border:1px solid #CBD5E1; border-radius:8px; padding:14px; background:#F8FAFC;">
                     <h3 style="margin:0 0 8px 0; font-size:1.05rem; color:#0F172A;">🚀 מהלך העבודה בשלב הבא (שלב 2)</h3>
                     <ol style="padding-right:18px; margin:0; font-size:0.9rem; line-height:1.65;">
                         <li><strong>העלאת הקבצים ובדיקה מקדימה אוטומטית (Pre-Check):</strong> סקירה מיידית של מספר הדאטה-סטים, וקטורי ה-G, מספר הסמנים הכולל והמשותף, והערכת זמן ריצה.</li>
-                        <li><strong>הגדרת פרמטרים והרצה:</strong> הגדרת אורך חתימה מינימלי ומקסימלי, סף טעינה וחזרתיות מינימלית, והרצת מנוע ה-Set Cover.</li>
+                        <li><strong>הגדרת פרמטרים והרצה:</strong> הגדרת אורך חתימה מינימלי/מקסימלי, גבולות זנב גיאומטרי (Min/Max Tail %), חזרתיות מינימלית ומצב כרייה.</li>
                         <li><strong>תוצאות ויזואליות ודוחות:</strong> גרף כיסוי חתימות ES, מפת חום (Heatmap) של מטריצת ההקצאה, והורדת דוח HTML מסכם וקובץ Excel מרוכז.</li>
                     </ol>
                 </div>
@@ -447,9 +447,9 @@ def get_step1_guide_html(lang='en'):
         </h2>
         <p style="font-size:0.96rem; line-height:1.7; color:#1E293B;">
             This platform analyzes collections of datasets decomposed via <strong>Surprisal Analysis (SA)</strong> that share common markers.
-            Each dataset contains unbalanced biological process vectors (<strong>G1, G2, ..., Gk</strong>) where active features carry positive (<code>+</code>) or negative (<code>-</code>) signs.
-            The platform discovers the <strong>minimal, conflict-free set of Exact Sign Signatures (ES)</strong> that recurringly spans
-            the G-vectors across datasets and evaluates reconstruction quality via the determination coefficient (<strong>R²</strong>).
+            Within each sample, <strong>G-vectors (G1, G2, ..., Gk)</strong> are mutually orthogonal biological processes.
+            The algorithm automatically detects tail features per vector using the lab's <strong>Geometric Elbow algorithm</strong>,
+            discovers a <strong>minimal set of recurring Exact Sign Signatures (ES)</strong> under strict 1-to-1 per-sample matching with <strong>Best-Fit representative selection</strong>, and reports Coverage, Variance, and <strong>R²</strong> strictly on the identified representative G-vectors.
         </p>
 
         {svg_illust}
@@ -459,14 +459,14 @@ def get_step1_guide_html(lang='en'):
             <h3 style="margin:0 0 14px 0; font-size:1.1rem; color:#0F172A; border-bottom:1px solid #CBD5E1; padding-bottom:6px;">
                 🔬 Full Step-by-Step Algorithmic Methodology
             </h3>
-            
+
             <div style="display:grid; grid-template-columns:1fr; gap:12px;">
                 <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                     <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#1E3A8A;">
-                        1. Directional Tail Extraction &amp; Kinetic Variance Weighting w(g)
+                        1. Automatic Geometric Elbow Tail Detection &amp; Variance Weighting w(g)
                     </h4>
                     <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                        From SA matrices, non-equilibrium vectors (G1..Gk) are extracted. Features exceeding the loading threshold (|G| &ge; Cutoff) are assigned to positive (<code>G+</code>, upregulated) or negative (<code>G-</code>, downregulated) tails. Each vector receives a normalized variance weight: <code>w(g) = ||L||² / &Sigma;||L||²</code>, capturing its relative contribution to total tissue deviance energy.
+                        Instead of a fixed loading cutoff, each continuous G-vector is sorted around its zero-crossing and partitioned by the <strong>geometric elbow point</strong> furthest from the chord on each side (negative tail <code>G-</code> and positive tail <code>G+</code>), bounded by <code>min_tail_pct</code>–<code>max_tail_pct</code> (default 0.5%–20%). Tail size adapts automatically to every vector's data distribution. Each vector receives its relative variance weight: <code>w(g) = ||L||² / &Sigma;||L||²</code>.
                     </p>
                 </div>
 
@@ -475,7 +475,7 @@ def get_step1_guide_html(lang='en'):
                         2. Canonical Normalization (Sign-Inversion Invariance ES &equiv; -ES)
                     </h4>
                     <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                        In SVD decomposition, <code>G &times; Lᵀ = (-G) &times; (-L)ᵀ</code>, meaning inverted sign signatures are physically identical. All signatures are normalized to canonical form: features are sorted alphabetically, and if the first feature is negative, all signs invert. This eliminates redundancies and groups identical biological axes.
+                        In SVD decomposition, <code>G &times; Lᵀ = (-G) &times; (-L)ᵀ</code>, meaning inverted sign signatures are physically identical. All signatures are normalized to canonical form: features are sorted alphabetically, and if the first feature is negative, all signs invert. This eliminates redundancies and unifies identical biological directions.
                     </p>
                 </div>
 
@@ -484,34 +484,34 @@ def get_step1_guide_html(lang='en'):
                         3. Adaptive Mining Engine (Exact Combinatorics vs Fast Intersection)
                     </h4>
                     <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                        User-controllable mining mode: <strong>Auto</strong> (computes exact combinatorial load &Sigma;C(|G|, k); performs exact exhaustive enumeration if &le;1,000,000 subsets, and smoothly engages sign-consistent intersection mining on high-dimensional omics to prevent memory freeze), <strong>Force Exact Combinatorial</strong> (exhaustive subset mining), or <strong>Force Fast Intersection Mining</strong> (fast pairwise concordant intersection mining).
+                        User-controllable mining mode: <strong>Auto</strong> (computes exact combinatorial load &Sigma;C(|G|, k); performs exact exhaustive enumeration in seconds up to 3,500,000 subsets, and automatically engages sign-consistent intersection mining on high-dimensional omics to prevent memory freeze), <strong>Force Exact Combinatorial</strong>, or <strong>Force Fast Intersection Mining</strong>.
                     </p>
                 </div>
 
                 <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                     <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#DC2626;">
-                        4. Strict Full-ES Containment &amp; Zero-Contradiction Matching Rule
+                        4. Strict Orthogonal 1-to-1 Full-ES Containment Rule
                     </h4>
                     <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                        An ES of length k matches a G-vector <strong>only if all k features of the ES are present in that G-vector</strong> (100% containment, zero partial overlaps) with either: <strong>Direct Match (+)</strong> where all signs are identical, or <strong>Inverse Match (-)</strong> where all signs are inverted. Missing features or any single sign contradiction reject the match unconditionally.
+                        All markers of an ES must appear together in a <strong>single G-vector</strong> within a sample (never split across orthogonal vectors like G1 and G3 inside the same sample, while allowing G1 in one sample and G3 in another), with 100% containment and consistent Direct (<code>+</code>) or Inverse (<code>-</code>) orientation. Within every sample, each ES maps to <strong>at most one G-vector</strong> and each G-vector maps to <strong>at most one ES</strong>.
                     </p>
                 </div>
 
                 <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                     <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#059669;">
-                        5. Strict 1-to-1 Per-Dataset Hybrid Greedy Set Cover Solver
+                        5. Best-Fit Representative Selection &amp; Greedy Set Cover (Stop at r &lt; 2)
                     </h4>
                     <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                        The greedy solver iteratively selects the unique ES maximizing <code>Score(ES) = [&Sigma; w(g)] &times; &radic;|New_Datasets|</code>. Strict bi-directional uniqueness is enforced: <strong>each ES can match at most ONE G-vector per dataset</strong> (selecting the highest variance weight), and each G-vector is locked to at most ONE ES, guaranteeing exact 1-to-1 parity with the allocation matrix.
+                        During the algorithm itself, if an ES matches multiple uncovered G-vectors in the same sample, the representative is selected by <strong>highest Best-Fit</strong> to the ES (overlap ratio <code>|P_e|/|P_g|</code>, tail energy alignment, and loading magnitude). Each greedy iteration picks the ES maximizing <code>Score(ES) = [&Sigma; w(g)] &times; &radic;|New_Datasets|</code> and terminates cleanly once no remaining ES recurs in at least 2 distinct samples (no forced 100% fill).
                     </p>
                 </div>
 
                 <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                     <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#7C3AED;">
-                        6. Quantitative R² Fidelity &amp; Compression Loss Verification
+                        6. Accurate Representative-Only Metrics (Coverage, Variance &amp; R²)
                     </h4>
                     <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                        Reconstruction fidelity is measured per dataset: full R² using all raw G-vectors vs optimal R² using only G-vectors represented by selected ES modules. Compression penalty (<code>&Delta;R² = R²_full - R²_opt &lt; 0.05</code>) guarantees high-fidelity dimension reduction.
+                        Coverage, Explained Variance, and reconstruction fidelity <code>R²</code> are computed strictly over the <strong>representative G-vectors</strong> actually assigned by the algorithm (1-to-1 parity with the allocation matrix). When tail-only tables without an <code>L</code>-matrix are uploaded, <code>R²</code> metrics are transparently reported as <code>N/A</code>.
                     </p>
                 </div>
             </div>
@@ -521,16 +521,16 @@ def get_step1_guide_html(lang='en'):
             <div style="border:1px solid #CBD5E1; border-radius:8px; padding:14px; background:#F8FAFC;">
                 <h3 style="margin:0 0 8px 0; font-size:1.05rem; color:#0F172A;">📂 Supported Input Formats</h3>
                 <ul style="padding-left:18px; margin:0; font-size:0.9rem; line-height:1.65;">
-                    <li><strong>Format A (Full SA Matrix Workbooks &ndash; Gvalues &amp; Lambavalues):</strong> Excel file(s) containing a <code>Gvalues</code> sheet (rows = features, columns = <code>G0..Gk</code>) and a <code>Lambavalues</code> sheet (columns = <code>L0..Lk</code>). Enables exact variance weighting and R² reconstruction.</li>
-                    <li><strong>Format B (Extracted Tail Tables):</strong> Excel file(s) with columns named <code>G1+, G1-, G2+, G2-...</code> listing active tail features.</li>
-                    <li>Upload multiple <code>.xlsx</code> files directly or a single <code>.zip</code> archive containing your dataset folders.</li>
+                    <li><strong>Format A (Full SA Matrices &ndash; Gvalues/Lambavalues or paired G.xlsx + L.xlsx):</strong> Applies automatic Geometric Elbow tail detection and computes exact variance weights and R² reconstruction.</li>
+                    <li><strong>Format B (Pre-Extracted Tail Tables):</strong> Excel file(s) with columns named <code>G1+, G1-, G2+, G2-...</code> listing active tail features.</li>
+                    <li>Upload multiple <code>.xlsx</code> files directly or a single <code>.zip</code> archive containing dataset folders (non-SA auxiliary spreadsheets are skipped automatically).</li>
                 </ul>
             </div>
             <div style="border:1px solid #CBD5E1; border-radius:8px; padding:14px; background:#F8FAFC;">
                 <h3 style="margin:0 0 8px 0; font-size:1.05rem; color:#0F172A;">🚀 Workflow in Step 2 (Analysis Workbench)</h3>
                 <ol style="padding-left:18px; margin:0; font-size:0.9rem; line-height:1.65;">
                     <li><strong>Upload &amp; Pre-Flight Dataset Check:</strong> Automatically inspects uploaded files and reports detected datasets, G-vectors, total &amp; shared features across datasets, and estimated runtime before execution.</li>
-                    <li><strong>Configure Parameters &amp; Run:</strong> Set minimum and maximum sequence lengths, loading cutoffs, and minimum recurrence, then run the greedy solver.</li>
+                    <li><strong>Configure Parameters &amp; Run:</strong> Set sequence length bounds, Geometric Elbow tail bounds (Min/Max Tail %), minimum dataset recurrence, and mining mode.</li>
                     <li><strong>Interactive Visualizations &amp; Streamlined Deliverables:</strong> View ES coverage bar charts, Conflict-Free Allocation Heatmaps, download the standalone HTML Summary Report, and export the streamlined Master Excel workbook.</li>
                 </ol>
             </div>
@@ -542,18 +542,20 @@ def get_step1_guide_html(lang='en'):
 def get_param_headers_html(lang='en'):
     """Returns HTML labels with ⓘ hover tooltips for the Execution Parameters."""
     if lang == 'he':
-        p1 = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מינימלי (Min Sequence Length) {info_icon("מספר החלבונים או הגנים המינימלי שייכלל בכל חתימת ES. לדאטה-סטים קטנים מקובל 3, ולדאטה-סטים גדולים (כגון 20,000 גנים) ניתן להגדיר 100, 500 או 1,000+.")}</div>'
+        p1 = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מינימלי (Min Sequence Length) {info_icon("מספר החלבונים או הגנים המינימלי שייכלל בכל חתימת ES. לפאנלים קטנים מקובל 3, ולדאטה-סטים גדולים (כגון 20,000 גנים) ניתן להגדיר 100, 500 או 1,000+.")}</div>'
         p2 = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מקסימלי (Max Sequence Length) {info_icon("מספר החלבונים או הגנים המקסימלי בחתימת ES בודדת. האלגוריתם יחפש חתימות בטווח שבין המינימום למקסימום.")}</div>'
-        p3 = f'<div class="param-header rtl-box" style="direction:rtl;">סף מובהקות במשקל וקטור (Cutoff Loading |G|) {info_icon("סף סינון לחלבונים/גנים בווקטורי ה-G (במטריצות Gvalues). רק גנים/חלבונים שערכם המוחלט |G| גדול או שווה לסף זה ייחשבו פעילים בזנב (+ או -).")}</div>'
-        p4 = f'<div class="param-header rtl-box" style="direction:rtl;">חזרתיות מינימלית בין דאטה-סטים (Min Dataset Recurrence) {info_icon("מספר הדאטה-סטים השונים המינימלי שבהם חתימת ES חייבת להופיע (בהכלה מלאה ולכל היותר פעם אחת בכל דאטה-סט) כדי להיבחר (ברירת מחדל: 2 ומעלה).")}</div>'
-        p5 = f'<div class="param-header rtl-box" style="direction:rtl;">אסטרטגיית כריית חתימות (Candidate Mining Strategy) {info_icon("בחירת שיטת כריית החתימות: Auto (מחשב דינמית את עומס הצירופים sum C(|G|, k); עד 1,000,000 צירופים מריץ מנייה מלאה, ומעבר לכך כריית חיתוכים מהירה), Force Exact Combinatorial (כפיית מנייה קומבינטורית מלאה), או Force Fast Intersection (כפיית כריית חיתוכים זוגיים מהירה עקבית-סימן).")}</div>'
+        p3 = f'<div class="param-header rtl-box" style="direction:rtl;">אחוז זנב מינימלי (Min Tail %) {info_icon("חסם תחתון (באחוזים) לגודל כל זנב באלגוריתם המרפק הגיאומטרי האוטומטי (find_tails_geometric). ברירת מחדל של המעבדה: 0.5%.")}</div>'
+        p4 = f'<div class="param-header rtl-box" style="direction:rtl;">אחוז זנב מקסימלי (Max Tail %) {info_icon("חסם עליון (באחוזים) לגודל כל זנב באלגוריתם המרפק הגיאומטרי האוטומטי (find_tails_geometric). ברירת מחדל של המעבדה: 20.0%.")}</div>'
+        p5 = f'<div class="param-header rtl-box" style="direction:rtl;">חזרתיות מינימלית בין דגימות (Min Dataset Recurrence) {info_icon("מספר הדגימות השונות המינימלי שבהן חתימת ES חייבת להופיע (בהכלה מלאה ולכל היותר פעם אחת בכל דגימה). האלגוריתם עוצר כשאין עוד ES שחוזר בלפחות מספר דגימות זה (ברירת מחדל: 2).")}</div>'
+        p6 = f'<div class="param-header rtl-box" style="direction:rtl;">אסטרטגיית כריית חתימות (Candidate Mining Strategy) {info_icon("בחירת שיטת כריית החתימות: Auto (מחשב דינמית את עומס הצירופים sum C(|G|, k); עד 3,500,000 צירופים מריץ מנייה מלאה, ומעבר לכך כריית חיתוכים מהירה), Force Exact Combinatorial (כפיית מנייה קומבינטורית מלאה), או Force Fast Intersection (כפיית כריית חיתוכים זוגיים מהירה עקבית-סימן).")}</div>'
     else:
-        p1 = f'<div class="param-header">Min Sequence Length {info_icon("Minimum number of genes/proteins required in an Exact Sign Signature (ES). Use 3–5 for targeted panels, or 100–1000+ for high-dimensional transcriptomic/proteomic datasets (e.g., 20,000 genes).")}</div>'
+        p1 = f'<div class="param-header">Min Sequence Length {info_icon("Minimum number of genes/proteins required in an Exact Sign Signature (ES). Use 3–5 for targeted panels, or 100–1000+ for high-dimensional omics datasets.")}</div>'
         p2 = f'<div class="param-header">Max Sequence Length {info_icon("Maximum number of genes/proteins allowed in a single candidate ES signature. The engine mines recurring signatures between Min and Max length.")}</div>'
-        p3 = f'<div class="param-header">Cutoff Loading (|G|) {info_icon("Significance threshold applied to raw Gvalues matrices. Only genes/proteins with absolute loading |G| >= threshold are extracted into the active G+ or G- tails.")}</div>'
-        p4 = f'<div class="param-header">Min Dataset Recurrence {info_icon("Minimum number of distinct datasets an ES signature must match (with 100% full containment and at most 1 G-vector per dataset) to be eligible for Set Cover selection (default >= 2 filters out singletons).")}</div>'
-        p5 = f'<div class="param-header">Candidate Mining Strategy {info_icon("Mining algorithm control: Auto (computes exact combinatorial load sum C(|G|, k); performs exact enumeration if <= 1,000,000 subsets, otherwise engages fast intersection mining), Force Exact Combinatorial (exhaustive enumeration), or Force Fast Intersection (pairwise concordant intersections).")}</div>'
-    return p1, p2, p3, p4, p5
+        p3 = f'<div class="param-header">Min Tail % (Geometric Elbow) {info_icon("Lower bound (%) per side for the automatic Geometric Elbow tail detector (find_tails_geometric). Lab default: 0.5%.")}</div>'
+        p4 = f'<div class="param-header">Max Tail % (Geometric Elbow) {info_icon("Upper bound (%) per side for the automatic Geometric Elbow tail detector (find_tails_geometric). Lab default: 20.0%.")}</div>'
+        p5 = f'<div class="param-header">Min Dataset Recurrence {info_icon("Minimum number of distinct datasets an ES must match (100% full containment, at most 1 G-vector per sample). Solver stops cleanly once no ES meets this threshold (default >= 2).")}</div>'
+        p6 = f'<div class="param-header">Candidate Mining Strategy {info_icon("Mining algorithm control: Auto (computes exact combinatorial load sum C(|G|, k); performs exact enumeration up to 3,500,000 subsets, otherwise engages fast intersection mining), Force Exact Combinatorial, or Force Fast Intersection.")}</div>'
+    return p1, p2, p3, p4, p5, p6
 
 
 def get_deliverables_info_html(lang='en'):
@@ -603,13 +605,13 @@ def get_deliverables_info_html(lang='en'):
     """
 
 
-def run_precheck_job(uploaded_files, threshold, lang='en'):
+def run_precheck_job(uploaded_files, min_tail_pct=0.5, max_tail_pct=20.0, lang='en'):
     """
     Runs immediately after file upload (before running the main greedy algorithm)
     to show:
     1. Number of datasets, G-vectors, and unique genes/proteins detected.
     2. Number of genes/proteins shared across all datasets (and across 2+ datasets).
-    3. Estimated runtime and tail size distribution.
+    3. Estimated runtime and geometric elbow tail size distribution.
     """
     if not uploaded_files:
         if lang == 'he':
@@ -619,12 +621,16 @@ def run_precheck_job(uploaded_files, threshold, lang='en'):
     file_list = [f.name if hasattr(f, 'name') else str(f) for f in (uploaded_files if isinstance(uploaded_files, list) else [uploaded_files])]
 
     try:
-        info = inspect_user_data(file_paths=file_list, threshold=float(threshold))
+        info = inspect_user_data(
+            file_paths=file_list,
+            min_tail_pct=float(min_tail_pct),
+            max_tail_pct=float(max_tail_pct)
+        )
         if lang == 'he':
             return f"""
             <div class="rtl-box" style="direction:rtl; text-align:right; background:#F0FDF4; border:2px solid #16A34A; border-radius:10px; padding:16px; margin:10px 0;">
                 <div style="font-weight:800; font-size:1.08rem; color:#14532D; margin-bottom:10px;">
-                    ✅ בדיקה מקדימה הושלמה בהצלחה (Pre-Flight Dataset Check)
+                    ✅ בדיקה מקדימה הושלמה בהצלחה (Pre-Flight Dataset Check &ndash; זנבות מרפק גיאומטרי {min_tail_pct}%&ndash;{max_tail_pct}%)
                 </div>
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(185px, 1fr)); gap:12px;">
                     <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
@@ -640,7 +646,7 @@ def run_precheck_job(uploaded_files, threshold, lang='en'):
                         <div style="font-size:1.25rem; font-weight:800; color:#0369A1; margin-top:4px;">{info['shared_all_datasets']:,} בכל הדאטה-סטים ({info['shared_2plus_datasets']:,} ב-2+)</div>
                     </div>
                     <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
-                        <div style="font-size:0.78rem; color:#475569; font-weight:bold;">גודל זנב וקטור G (מינ' / חציון / מקס') {info_icon("מספר החלבונים/גנים הפעילים בכל וקטור G. מסייע בבחירת טווח אורכי החתימות (Min/Max Sequence Length).")}</div>
+                        <div style="font-size:0.78rem; color:#475569; font-weight:bold;">גודל זנב וקטור G (מינ' / חציון / מקס') {info_icon("מספר החלבונים/גנים הפעילים בכל וקטור G לאחר זיהוי המרפק הגיאומטרי. מסייע בבחירת טווח אורכי החתימות.")}</div>
                         <div style="font-size:1.2rem; font-weight:800; color:#0F172A; margin-top:4px;">{info['min_tail_len']} / {info['median_tail_len']} / {info['max_tail_len']}</div>
                     </div>
                     <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
@@ -653,7 +659,7 @@ def run_precheck_job(uploaded_files, threshold, lang='en'):
         return f"""
         <div style="background:#F0FDF4; border:2px solid #16A34A; border-radius:10px; padding:16px; margin:10px 0;">
             <div style="font-weight:800; font-size:1.08rem; color:#14532D; margin-bottom:10px;">
-                ✅ Pre-Flight Dataset Inspection Complete (Ready for Analysis)
+                ✅ Pre-Flight Dataset Inspection Complete (Geometric Elbow Tails: {min_tail_pct}%&ndash;{max_tail_pct}%)
             </div>
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(185px, 1fr)); gap:12px;">
                 <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
@@ -661,7 +667,7 @@ def run_precheck_job(uploaded_files, threshold, lang='en'):
                     <div style="font-size:1.25rem; font-weight:800; color:#0F172A; margin-top:4px;">{info['num_datasets']} Datasets | {info['total_g_vectors']:,} Gs</div>
                 </div>
                 <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
-                    <div style="font-size:0.78rem; color:#475569; font-weight:bold;">Total Unique Genes / Proteins {info_icon("Total distinct genes/proteins detected across the uploaded datasets, and how many participate in active tails (|G| >= cutoff).")}</div>
+                    <div style="font-size:0.78rem; color:#475569; font-weight:bold;">Total Unique Genes / Proteins {info_icon("Total distinct genes/proteins detected across the uploaded datasets, and how many participate in active Geometric Elbow tails.")}</div>
                     <div style="font-size:1.25rem; font-weight:800; color:#0F172A; margin-top:4px;">{info['total_unique_features']:,} ({info['active_tail_features']:,} active)</div>
                 </div>
                 <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
@@ -669,7 +675,7 @@ def run_precheck_job(uploaded_files, threshold, lang='en'):
                     <div style="font-size:1.25rem; font-weight:800; color:#0369A1; margin-top:4px;">{info['shared_all_datasets']:,} in All ({info['shared_2plus_datasets']:,} in 2+)</div>
                 </div>
                 <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
-                    <div style="font-size:0.78rem; color:#475569; font-weight:bold;">G-Tail Size (Min / Median / Max) {info_icon("Distribution of active genes/proteins per G-vector. Useful for choosing Min & Max Sequence Length.")}</div>
+                    <div style="font-size:0.78rem; color:#475569; font-weight:bold;">G-Tail Size (Min / Median / Max) {info_icon("Distribution of active genes/proteins per G-vector after automatic Geometric Elbow detection. Useful for choosing Min & Max Sequence Length.")}</div>
                     <div style="font-size:1.2rem; font-weight:800; color:#0F172A; margin-top:4px;">{info['min_tail_len']} / {info['median_tail_len']} / {info['max_tail_len']}</div>
                 </div>
                 <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
@@ -687,8 +693,15 @@ def run_precheck_job(uploaded_files, threshold, lang='en'):
         """
 
 
-def format_summary_cards_html(summary, min_len, max_len, threshold, lang='en'):
-    """Builds the KPI summary cards with ⓘ hover tooltips on every metric."""
+def format_summary_cards_html(summary, min_len, max_len, min_tail_pct=0.5, max_tail_pct=20.0, lang='en'):
+    """Builds the KPI summary cards with ⓘ hover tooltips on every metric (representative-only & honest N/A R²)."""
+    r2_opt_str = f"{summary['avg_r2_optimal']:.4f}" if summary.get('avg_r2_optimal') is not None else "N/A"
+    dr2_str = f"{summary['avg_delta_r2']:.4f}" if summary.get('avg_delta_r2') is not None else "N/A"
+    hf_str = f"{summary['high_fidelity_pct']}%" if summary.get('high_fidelity_pct') is not None else "N/A"
+    ds_cov = summary.get('datasets_covered', 0)
+    ds_tot = summary['total_samples']
+    ds_cov_pct = summary.get('datasets_covered_pct', 0.0)
+
     if lang == 'he':
         return f"""
         <div class="rtl-box" style="direction:rtl; text-align:right; background:#FFFFFF; border:2px solid #0F172A; border-radius:10px; padding:18px; margin:14px 0;">
@@ -697,41 +710,41 @@ def format_summary_cards_html(summary, min_len, max_len, threshold, lang='en'):
                     האנליזה הושלמה בהצלחה ({summary['duration_sec']} שניות)
                 </h3>
                 <p style="margin:4px 0 0 0; color:#334155; font-size:0.88rem;">
-                    מצב כרייה: <strong>{summary.get('mining_mode', 'Standard')}</strong> | טווח אורך חתימה: <strong>{int(min_len)}&ndash;{int(max_len)}</strong> | סף |G| &ge; <strong>{threshold}</strong>
+                    מצב כרייה: <strong>{summary.get('mining_mode', 'Standard')}</strong> | טווח אורך חתימה: <strong>{int(min_len)}&ndash;{int(max_len)}</strong> | זנבות מרפק גיאומטרי: <strong>{min_tail_pct}%&ndash;{max_tail_pct}%</strong> | בחירת נציג: <strong>Best-Fit (1:1)</strong>
                 </p>
             </div>
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(165px, 1fr)); gap:12px;">
                 <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
-                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">דאטה-סטים שנותחו {info_icon("מספר הדאטה-סטים של Surprisal Analysis שעובדו בריצה זו.")}</div>
-                    <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{summary['total_samples']}</div>
+                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">דגימות שכוסו (&ge;1 ES) {info_icon("מספר הדגימות שבהן זוהה לפחות וקטור G מייצג אחד המשויך לחתימת ES חוזרת.")}</div>
+                    <div style="font-size:1.35rem; font-weight:800; color:#0F172A;">{ds_cov}/{ds_tot} ({ds_cov_pct}%)</div>
                 </div>
                 <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
                     <div style="font-size:0.76rem; font-weight:bold; color:#475569;">סה"כ וקטורי G {info_icon("סך כל וקטורי התהליכים (G1..Gk) שחולצו מכל הדאטה-סטים.")}</div>
                     <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{summary['total_g']:,}</div>
                 </div>
                 <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
-                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">חתימות ES מינימליות {info_icon("גודל הסט המינימלי של חתימות סימנים מדויקות (ES) שנבחר על ידי האלגוריתם החמדן לכיסוי הווקטורים.")}</div>
+                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">חתימות ES מינימליות {info_icon("גודל הסט המינימלי של חתימות סימנים מדויקות (ES) החוזרות ב-2+ דגימות.")}</div>
                     <div style="font-size:1.4rem; font-weight:800; color:#1D4ED8;">{summary['es_count']}</div>
                 </div>
                 <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
-                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">כיסוי וקטורי G {info_icon("אחוז וקטורי ה-G בכלל הדאטה-סטים שכוסו ללא סתירות על ידי חתימות ה-ES שנבחרו.")}</div>
+                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">כיסוי וקטורים מייצגים {info_icon("אחוז וקטורי ה-G המייצגים שהוקצו בפועל (1:1 ללא סתירות) מתוך סך וקטורי ה-G.")}</div>
                     <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{summary['coverage_pct']}%</div>
                 </div>
                 <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
-                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">שונות מוסברת (Variance) {info_icon("אחוז האנרגיה/השונות המשוקללת של וקטורי ה-G שמכוסה על ידי חתימות ה-ES שנבחרו.")}</div>
+                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">שונות מוסברת (מייצגים) {info_icon("אחוז השונות/האנרגיה המשוקללת המחושבת אך ורק על הווקטורים המייצגים שהוקצו ע\"י האלגוריתם.")}</div>
                     <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{summary['variance_explained_pct']}%</div>
                 </div>
                 <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
-                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">ממוצע R² אופטימלי {info_icon("מקדם ההסבר (R²) הממוצע בשחזור הדאטה המקורי תוך שימוש בווקטורי ה-G המכוסים על ידי ה-ES בלבד.")}</div>
-                    <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{summary['avg_r2_optimal']:.4f}</div>
+                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">ממוצע R² (מייצגים בלבד) {info_icon("מקדם ההסבר (R²) הממוצע בשחזור הדאטה המקורי תוך שימוש בווקטורי ה-G המייצגים בלבד (N/A אם אין מטריצת L).")}</div>
+                    <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{r2_opt_str}</div>
                 </div>
                 <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
-                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">אובדן דחיסה (ΔR²) {info_icon("ההפרש בין R² מלא (כל הרכיבים) לבין R² אופטימלי. ערך נמוך מ-0.05 מעיד על דחיסה ללא אובדן מידע מהותי.")}</div>
-                    <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{summary['avg_delta_r2']:.4f}</div>
+                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">אובדן דחיסה (ΔR²) {info_icon("ההפרש בין R² מלא לבין R² על הווקטורים המייצגים בלבד. ערך נמוך מ-0.05 מעיד על שחזור באיכות גבוהה.")}</div>
+                    <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{dr2_str}</div>
                 </div>
                 <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
-                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">שיעור שחזור באיכות גבוהה {info_icon("אחוז הדאטה-סטים שבהם אובדן השחזור (ΔR²) קטן מ-0.05 (High Fidelity).")}</div>
-                    <div style="font-size:1.4rem; font-weight:800; color:#15803D;">{summary['high_fidelity_pct']}%</div>
+                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">שיעור שחזור באיכות גבוהה {info_icon("אחוז הדאטה-סטים בעלי מטריצת L שבהם אובדן השחזור (ΔR²) קטן מ-0.05.")}</div>
+                    <div style="font-size:1.4rem; font-weight:800; color:#15803D;">{hf_str}</div>
                 </div>
             </div>
         </div>
@@ -744,41 +757,41 @@ def format_summary_cards_html(summary, min_len, max_len, threshold, lang='en'):
                 Execution Complete ({summary['duration_sec']} seconds)
             </h3>
             <p style="margin:4px 0 0 0; color:#334155; font-size:0.88rem;">
-                Mining Engine: <strong>{summary.get('mining_mode', 'Standard')}</strong> | Sequence Length: <strong>{int(min_len)}&ndash;{int(max_len)}</strong> | Cutoff: <strong>|G| &ge; {threshold}</strong>
+                Mining Engine: <strong>{summary.get('mining_mode', 'Standard')}</strong> | Sequence Length: <strong>{int(min_len)}&ndash;{int(max_len)}</strong> | Geometric Elbow Tails: <strong>{min_tail_pct}%&ndash;{max_tail_pct}%</strong> | Rep Selection: <strong>Best-Fit (1:1)</strong>
             </p>
         </div>
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(165px, 1fr)); gap:12px;">
             <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
-                <div style="font-size:0.75rem; font-weight:bold; color:#475569;">DATASETS ANALYZED {info_icon("Total number of Surprisal Analysis datasets processed in this run.")}</div>
-                <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{summary['total_samples']}</div>
+                <div style="font-size:0.75rem; font-weight:bold; color:#475569;">DATASETS COVERED (&ge;1 ES) {info_icon("Number of samples with at least one representative G-vector assigned to a recurring ES.")}</div>
+                <div style="font-size:1.35rem; font-weight:800; color:#0F172A;">{ds_cov}/{ds_tot} ({ds_cov_pct}%)</div>
             </div>
             <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
                 <div style="font-size:0.75rem; font-weight:bold; color:#475569;">TOTAL G-VECTORS {info_icon("Total unbalanced biological process vectors (G1..Gk) across all datasets.")}</div>
                 <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{summary['total_g']:,}</div>
             </div>
             <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
-                <div style="font-size:0.75rem; font-weight:bold; color:#475569;">MINIMAL ES SIGNATURES {info_icon("Number of Exact Sign Signatures (ES) selected by the greedy Set Cover solver to span the G-vectors.")}</div>
+                <div style="font-size:0.75rem; font-weight:bold; color:#475569;">MINIMAL ES SIGNATURES {info_icon("Number of Exact Sign Signatures (ES) recurring in 2+ distinct datasets selected by the greedy solver.")}</div>
                 <div style="font-size:1.4rem; font-weight:800; color:#1D4ED8;">{summary['es_count']}</div>
             </div>
             <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
-                <div style="font-size:0.75rem; font-weight:bold; color:#475569;">G-VECTOR COVERAGE {info_icon("Percentage of all G-vectors across datasets covered with zero sign contradictions by the selected ES set.")}</div>
+                <div style="font-size:0.75rem; font-weight:bold; color:#475569;">REPRESENTATIVE G COVERAGE {info_icon("Percentage of all G-vectors represented strictly by the 1-to-1 Best-Fit ES assignments.")}</div>
                 <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{summary['coverage_pct']}%</div>
             </div>
             <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
-                <div style="font-size:0.75rem; font-weight:bold; color:#475569;">EXPLAINED VARIANCE {info_icon("Percentage of total deviation energy w(g) captured by the covered G-vectors.")}</div>
+                <div style="font-size:0.75rem; font-weight:bold; color:#475569;">EXPLAINED VARIANCE {info_icon("Percentage of total deviation energy w(g) captured strictly by the assigned representative G-vectors.")}</div>
                 <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{summary['variance_explained_pct']}%</div>
             </div>
             <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
-                <div style="font-size:0.75rem; font-weight:bold; color:#475569;">MEAN OPTIMAL R² {info_icon("Mean determination coefficient (R²) when reconstructing the datasets using the selected ES-covered G-vectors.")}</div>
-                <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{summary['avg_r2_optimal']:.4f}</div>
+                <div style="font-size:0.75rem; font-weight:bold; color:#475569;">MEAN OPTIMAL R² {info_icon("Mean determination coefficient (R²) reconstructed strictly from the representative G-vectors (N/A if L-matrix is absent).")}</div>
+                <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{r2_opt_str}</div>
             </div>
             <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
-                <div style="font-size:0.75rem; font-weight:bold; color:#475569;">COMPRESSION LOSS (ΔR²) {info_icon("Mean difference between full R² (all components) and optimal ES R². Values < 0.05 indicate near-lossless compression.")}</div>
-                <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{summary['avg_delta_r2']:.4f}</div>
+                <div style="font-size:0.75rem; font-weight:bold; color:#475569;">COMPRESSION LOSS (ΔR²) {info_icon("Mean difference between full R² and representative-only optimal R². Values < 0.05 indicate near-lossless compression.")}</div>
+                <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{dr2_str}</div>
             </div>
             <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
-                <div style="font-size:0.75rem; font-weight:bold; color:#475569;">HIGH FIDELITY RATE {info_icon("Percentage of datasets achieving high reconstruction fidelity (compression loss ΔR² < 0.05).")}</div>
-                <div style="font-size:1.4rem; font-weight:800; color:#15803D;">{summary['high_fidelity_pct']}%</div>
+                <div style="font-size:0.75rem; font-weight:bold; color:#475569;">HIGH FIDELITY RATE {info_icon("Percentage of datasets with L-matrix achieving high reconstruction fidelity (compression loss ΔR² < 0.05).")}</div>
+                <div style="font-size:1.4rem; font-weight:800; color:#15803D;">{hf_str}</div>
             </div>
         </div>
     </div>
@@ -789,15 +802,16 @@ def execute_pipeline_job(
     uploaded_files,
     min_len,
     max_len,
-    threshold,
-    min_rec,
+    min_tail_pct=0.5,
+    max_tail_pct=20.0,
+    min_rec=2,
     mining_strategy_input="Auto (Dynamic Load Balancing)",
     lang='en',
     strategy="Hybrid Multi-Objective (Variance x Count)",
     progress=gr.Progress(track_tqdm=False)
 ):
     """
-    Executes the greedy Set Cover pipeline and returns outputs.
+    Executes the greedy Set Cover pipeline with Geometric Elbow tails & Best-Fit 1:1 matching.
     Supports user control over candidate mining strategy: Auto, Exact, or Intersection.
     """
     file_list = []
@@ -838,16 +852,19 @@ def execute_pipeline_job(
             folder_path=None,
             min_es_length=int(min_len),
             max_es_length=int(max_len),
-            threshold=float(threshold),
             min_overlap=2,
             min_g_recurrence=int(min_rec),
             strategy=strategy,
             mining_mode=resolved_mode,
+            min_tail_pct=float(min_tail_pct),
+            max_tail_pct=float(max_tail_pct),
             output_dir=output_run_dir,
             progress_callback=progress_callback
         )
 
-        summary_html = format_summary_cards_html(summary, min_len, max_len, threshold, lang=lang)
+        summary_html = format_summary_cards_html(
+            summary, min_len, max_len, float(min_tail_pct), float(max_tail_pct), lang=lang
+        )
         bar_svg_html = generate_es_bar_chart_svg(df_es, lang=lang)
         heatmap_html = generate_conflict_free_heatmap_html(df_mat, df_es, lang=lang)
 
@@ -938,11 +955,11 @@ def build_app():
             )
 
             # Part 2B: Pre-Flight Dataset Inspection (Auto-triggered on upload)
-            precheck_html = gr.HTML(run_precheck_job(None, 0.05, lang="en"))
+            precheck_html = gr.HTML(run_precheck_job(None, 0.5, 20.0, lang="en"))
 
             # Part 2C: Execution Parameters with Hover Tooltips (ⓘ) & Wide Ranges
-            step2_params_title = gr.Markdown("### 2. Execution Parameters (Supports Compact Panels up to 20,000+ Gene Omics)")
-            p1_init, p2_init, p3_init, p4_init, p5_init = get_param_headers_html("en")
+            step2_params_title = gr.Markdown("### 2. Execution Parameters (Automatic Geometric Elbow Tails & Best-Fit 1:1 Solver)")
+            p1_init, p2_init, p3_init, p4_init, p5_init, p6_init = get_param_headers_html("en")
 
             with gr.Row():
                 with gr.Column():
@@ -958,19 +975,27 @@ def build_app():
                         show_label=False
                     )
                 with gr.Column():
-                    p3_hdr = gr.HTML(p3_init)
-                    threshold_input = gr.Number(
-                        value=0.05, minimum=0.0001, maximum=1.0, step=0.01,
-                        show_label=False
-                    )
-                with gr.Column():
-                    p4_hdr = gr.HTML(p4_init)
+                    p5_hdr = gr.HTML(p5_init)
                     min_rec_input = gr.Number(
                         value=2, minimum=1, maximum=1000, precision=0,
                         show_label=False
                     )
+
+            with gr.Row():
                 with gr.Column():
-                    p5_hdr = gr.HTML(p5_init)
+                    p3_hdr = gr.HTML(p3_init)
+                    min_tail_pct_input = gr.Number(
+                        value=0.5, minimum=0.1, maximum=15.0, step=0.1,
+                        show_label=False
+                    )
+                with gr.Column():
+                    p4_hdr = gr.HTML(p4_init)
+                    max_tail_pct_input = gr.Number(
+                        value=20.0, minimum=1.0, maximum=50.0, step=1.0,
+                        show_label=False
+                    )
+                with gr.Column():
+                    p6_hdr = gr.HTML(p6_init)
                     mining_strategy_input = gr.Dropdown(
                         choices=[
                             "Auto (Dynamic Load Balancing)",
@@ -1031,22 +1056,27 @@ def build_app():
             outputs=[step1_container, step2_container]
         )
 
-        # Pre-check automatically runs when files are uploaded or threshold changes
+        # Pre-check automatically runs when files are uploaded or tail bounds change
         upload_input.change(
             fn=run_precheck_job,
-            inputs=[upload_input, threshold_input, lang_state],
+            inputs=[upload_input, min_tail_pct_input, max_tail_pct_input, lang_state],
             outputs=[precheck_html]
         )
-        threshold_input.change(
+        min_tail_pct_input.change(
             fn=run_precheck_job,
-            inputs=[upload_input, threshold_input, lang_state],
+            inputs=[upload_input, min_tail_pct_input, max_tail_pct_input, lang_state],
+            outputs=[precheck_html]
+        )
+        max_tail_pct_input.change(
+            fn=run_precheck_job,
+            inputs=[upload_input, min_tail_pct_input, max_tail_pct_input, lang_state],
             outputs=[precheck_html]
         )
 
         # Language Switcher Handler
-        def switch_language(selected_lang, uploaded_files, threshold):
-            p1, p2, p3, p4, p5 = get_param_headers_html(selected_lang)
-            pre_html = run_precheck_job(uploaded_files, threshold, lang=selected_lang)
+        def switch_language(selected_lang, uploaded_files, min_tp, max_tp):
+            p1, p2, p3, p4, p5, p6 = get_param_headers_html(selected_lang)
+            pre_html = run_precheck_job(uploaded_files, min_tp, max_tp, lang=selected_lang)
             if selected_lang == 'he':
                 return (
                     "he",
@@ -1057,10 +1087,10 @@ def build_app():
                     gr.update(value="התחל אנליזה (מעבר לשלב 2) ←"),
                     gr.update(value="→ חזרה לשלב 1 (מדריך ואיור מתודולוגי)"),
                     "### 1. העלאת דאטה-סטים של Surprisal Analysis (SA)",
-                    gr.update(label="העלה קבצי Excel (.xlsx / .xls) או ארכיון .zip (פורמט א': Gvalues/Lambavalues או פורמט ב': טבלאות Tail)"),
+                    gr.update(label="העלה קבצי Excel (.xlsx / .xls) או ארכיון .zip (פורמט א': Gvalues/Lambavalues או G.xlsx+L.xlsx; פורמט ב': טבלאות Tail)"),
                     pre_html,
-                    "### 2. פרמטרי הרצה (תומך בדאטה-סטים קטנים ועד 20,000+ גנים)",
-                    p1, p2, p3, p4, p5,
+                    "### 2. פרמטרי הרצה (זנבות מרפק גיאומטרי אוטומטי והתאמת Best-Fit 1:1)",
+                    p1, p2, p3, p4, p5, p6,
                     gr.update(value="▶ הרץ אלגוריתם Set Cover חמדן והפק קבצי פלט"),
                     get_deliverables_info_html("he")
                 )
@@ -1073,17 +1103,17 @@ def build_app():
                 gr.update(value="Start Analysis (Proceed to Step 2) →"),
                 gr.update(value="← Back to Step 1 (Platform Guide & Illustration)"),
                 "### 1. Upload Surprisal Analysis (SA) Datasets",
-                gr.update(label="Upload Excel File(s) (.xlsx / .xls) or .zip Archive (Format A: Gvalues/Lambavalues or Format B: Tail Tables)"),
+                gr.update(label="Upload Excel File(s) (.xlsx / .xls) or .zip Archive (Format A: Gvalues/Lambavalues or paired G.xlsx+L.xlsx; Format B: Tail Tables)"),
                 pre_html,
-                "### 2. Execution Parameters (Supports Compact Panels up to 20,000+ Gene Omics)",
-                p1, p2, p3, p4, p5,
+                "### 2. Execution Parameters (Automatic Geometric Elbow Tails & Best-Fit 1:1 Solver)",
+                p1, p2, p3, p4, p5, p6,
                 gr.update(value="▶ Run Greedy Set Cover Analysis & Generate Deliverables"),
                 get_deliverables_info_html("en")
             )
 
         lang_radio.change(
             fn=switch_language,
-            inputs=[lang_radio, upload_input, threshold_input],
+            inputs=[lang_radio, upload_input, min_tail_pct_input, max_tail_pct_input],
             outputs=[
                 lang_state,
                 header_html,
@@ -1096,7 +1126,7 @@ def build_app():
                 upload_input,
                 precheck_html,
                 step2_params_title,
-                p1_hdr, p2_hdr, p3_hdr, p4_hdr, p5_hdr,
+                p1_hdr, p2_hdr, p3_hdr, p4_hdr, p5_hdr, p6_hdr,
                 run_btn,
                 deliverables_info_box
             ]
@@ -1109,7 +1139,8 @@ def build_app():
                 upload_input,
                 min_len_input,
                 max_len_input,
-                threshold_input,
+                min_tail_pct_input,
+                max_tail_pct_input,
                 min_rec_input,
                 mining_strategy_input,
                 lang_state

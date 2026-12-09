@@ -30,30 +30,29 @@ $$\ln(X_{i,j}) = \sum_{\alpha=0}^K G_{i,\alpha} \cdot L_{j,\alpha} = \left( G \t
 
 ---
 
-### 3. חילוץ זנבות ($G+ / G-$) ואינווריאנטיות להיפוך סימן ($ES \equiv -ES$)
-1. **סף חיתוך (`Cutoff Loading |G| >= threshold`):** בכל וקטור $G_k$, רק גנים/חלבונים שערכם המוחלט עולה על הסף (למשל $|G_{i,k}| \ge 0.05$) נכללים בזנב הפעיל ומקבלים סימן `+` או `-`.
+### 3. זיהוי זנבות אוטומטי בשיטת המרפק הגיאומטרי (`find_tails_geometric`) ואינווריאנטיות להיפוך סימן ($ES \equiv -ES$)
+1. **זיהוי זנבות אוטומטי במרפק גיאומטרי (`find_tails_geometric` / `tail_proteins`):** במקום סף טעינה קבוע (כגון $|G| \ge 0.05$), לכל וקטור $G_k$ מתבצע מיון ערכים, איתור נקודת חציית האפס (`find_zero_crossing`), ומציאת **נקודת המרפק (Elbow)** הרחוקה ביותר מהישר המחבר את נקודות הקצה (בצירים מנורמלים ל-$[0,1]$) בנפרד בחצי השלילי (`bottom_idx`) ובחצי החיובי (`top_idx`), בגבולות `min_tail_pct=0.5%` עד `max_tail_pct=20.0%` לכל צד. כך גודל הזנב נקבע אדפטיבית מהתפלגות הדאטה בכל וקטור.
 2. **אינווריאנטיות להיפוך סימן ($ES \equiv -ES$):** בפירוק וקטורים עצמיים (SVD), מתקיים השוויון המתמטי:
    $$G_k \times L_k^T = (-G_k) \times (-L_k)^T$$
    כלומר, חתימה שבה `GeneA(+) | GeneB(-)` שקולה לחלוטין לחתימה ההפוכה `GeneA(-) | GeneB(+)` (ההבדל מתבטא רק בסימן האמפליטודה $L_k$). לכן, האלגוריתם מנרמל כל חתימה ל**צורה קנונית אחידה (Canonical Form)**: הגנים ממוינים אלפביתית, ואם הגן הראשון נושא סימן `-`, כל הסימנים בחתימה מתהפכים. פעולה זו מונעת כפילויות מיותרות.
 
 ---
 
-### 4. כלל ההכלה המלאה ואפס הסתירות (Full-ES Containment & Zero-Contradiction Rule)
+### 4. כלל האורתוגונליות, ההכלה המלאה ואפס הסתירות (Orthogonal Full-ES Containment)
 כאשר בודקים האם חתימה מועמדת $\text{ES}$ באורך $k$ מכסה וקטור $G$:
-1. **הכלה מלאה ($P_{\text{ES}} \subseteq P_G$):** **כל $k$ הגנים/חלבונים של החתימה** חייבים להופיע בתוך אותו וקטור $G$ (אין התאמות חלקיות כגון 2 מתוך 8).
-2. **התאמה ישרה (`+` Direct Match):** לכל $k$ הגנים בחתימה יש **בדיוק אותו סימן** ב-$\text{ES}$ ובווקטור ה-$G$.
-3. **התאמה הפוכה (`-` Inverse Match):** לכל $k$ הגנים בחתימה יש **סימן הפוך בדיוק** ב-$\text{ES}$ לעומת וקטור ה-$G$.
-4. **פסילת סתירות:** אם חסר גן אחד מהחתימה, או אם אפילו גן אחד סותר את כיוון הסימן – ההתאמה נפסלת מיד עבור אותו וקטור $G$.
+1. **אורתוגונליות בתוך הדגימה:** מכיוון שווקטורי ה-$G$ באותה דגימה הם בלתי תלויים ואורתוגונליים זה לזה בפירוק ה-SA, **כל $k$ הסמנים של ה-ES חייבים להופיע באותו וקטור $G$ בודד** (אסור לשלב סמנים מ-$G_1$ ומ-$G_3$ בתוך אותה דגימה; מותר שה-ES יופיע ב-$G_1$ בדגימה אחת וב-$G_3$ בדגימה אחרת).
+2. **הכלה מלאה ($P_{\text{ES}} \subseteq P_G$):** **כל $k$ הגנים/חלבונים של החתימה** חייבים להופיע בזנב של אותו וקטור $G$ (אין התאמות חלקיות).
+3. **התאמה ישרה (`+` Direct Match) או הפוכה (`-` Inverse Match):** כל $k$ הסמנים בעלי סימן זהה או סימן הפוך במדויק. אם חסר סמן או קיימת סתירת סימן – ההתאמה נפסלת מיד.
 
 ---
 
 ### 5. מנוע כריית חתימות דינמי ומותאם עומס חישובי (Adaptive Mining Engine)
-אחת השאלות המרכזיות בניתוח נתונים אומיים רחבי-היקף היא: **כיצד האלגוריתם מתמודד עם דאטה-סטים בעלי אלפי גנים שבהם אורך החתימה המבוקש גדול (כגון 100 עד 1,000+)?**
+אחת השאלות המרכזיות בניתוח נתונים אומיים רחבי-היקף היא: **כיצד האלגוריתם מתמודד עם דאטה-סטים בכל סדר גודל?**
 
-כדי למנוע הגדרת ספים שרירותיים, הפלטפורמה מציעה למשתמש שליטה מלאה בשיטת הכרייה:
+הפלטפורמה מציעה למשתמש שליטה מלאה בשיטת הכרייה:
 1. **מצב Auto (איזון עומסים דינמי):** המערכת מחשבת במדויק את עומס הצירופים הכולל:
    $$\text{Total Subsets} = \sum_{g} \sum_{k=L_{\min}}^{L_{\max}} \binom{|G_g|}{k}$$
-   * אם מרחב הצירופים קטן מ-1,000,000 (חישוב שמסתיים בפחות מ-2 שניות וצורך פחות מ-150MB זיכרון), מתבצעת **מנייה קומבינטורית מדויקת ומלאה (Exact Enumeration)**.
+   * אם מרחב הצירופים הוא עד **3,500,000** (מנייה מהירה ממוינת-פעם-אחת המסתיימת בשניות בודדות), מתבצעת **מנייה קומבינטורית מדויקת ומלאה (Exact Enumeration)**.
    * אם המרחב חורג מסף זה (בפאנלים של אלפי גנים שבהם מנייה נאיבית תוביל לקריסת זיכרון), המערכת עוברת אוטומטית ובאופן שקוף ל**כריית חיתוכים זוגיים עקבי-סימן (Sign-Consistent Intersection Mining)**.
 2. **מצב Force Exact Combinatorial:** כפיית מנייה קומבינטורית מלאה לכלל הווקטורים.
 3. **מצב Force Fast Intersection Mining:** כפיית כריית חיתוכים זוגיים מהירה:
@@ -64,22 +63,22 @@ $$\ln(X_{i,j}) = \sum_{\alpha=0}^K G_{i,\alpha} \cdot L_{j,\alpha} = \left( G \t
 
 ---
 
-### 6. אלגוריתם ה-Greedy Set Cover, חד-ערכיות בדאטה-סט ופונקציית המטרה
-כדי לבחור את הסט המינימלי והאיכותי ביותר של חתימות $\text{ES}$, האלגוריתם פותר את בעיית הכיסוי (Set Cover) באופן חמדן איטרטיבי תחת **חד-ערכיות כפולה (Strict 1-to-1)**:
-* **לכל היותר וקטור $G$ אחד לכל זוג (דאטה-סט, ES):** חתימת $\text{ES}$ מסוימת לעולם אינה יכולה להופיע פעמיים באותו דאטה-סט/ROI (אם שני וקטורי $G$ באותה דגימה מכילים את החתימה, נבחר רק בעל משקל השונות הגבוה ביותר, והשני נשאר פנוי לייצוג ע"י $\text{ES}$ אחר).
-* **כל וקטור $G$ ננעל לחתימת $\text{ES}$ אחת בלבד** וכל חתימת $\text{ES}$ שנבחרת היא ייחודית (0 כפילויות והתאמה מלאה של 1-ל-1 בין `Per_G_Coverage_Detail` לבין `ES_Conflict_Free_Matrix`).
-* בכל צעד נבחרת החתימה הממקסמת את הציון המשולב:
-$$\text{Score}(\text{ES}) = \left[ \sum_{g \in \text{New}(\text{ES})} w(g) \right] \times \sqrt{|\text{New}(\text{ES})|}$$
-* האיבר $\sum w(g)$ מבטיח תעדוף של וקטורי $G$ הנושאים שונות ואנרגיה גבוהה בדאטה-סטים.
-* האיבר $\sqrt{|\text{New}(\text{ES})|}$ מבטיח בחירה של חתימות המכסות מספר רב של דאטה-סטים שונים (כאשר $|\text{New}(\text{ES})|$ שווה בדיוק למספר הדאטה-סטים השונים שמתווספים בצעד זה).
+### 6. בחירת נציג לפי טיב ההתאמה (Best-Fit), חד-ערכיות 1:1 ועצירה ב-$r < 2$
+כדי לבחור את הסט המינימלי והמדויק ביותר של חתימות $\text{ES}$, האלגוריתם פותר את בעיית הכיסוי (Set Cover) באמצעות **ערימת מקסימום עדכנית מדויקת (Exact Incremental Dirty-Set Max-Heap)** תחת כללי חד-ערכיות קשיחים:
+* **חד-ערכיות 1-ל-1 בתוך כל דגימה:** כל ES משויך **לכל היותר לווקטור $G$ אחד בכל דגימה** (ללא קשר לכיוון `+` או `-`, שכן כיוון אחד אינו יכול להקביל לשני וקטורים אורתוגונליים), וכל וקטור $G$ משויך **לכל היותר ל-ES אחד** (מותר שיופיעו כמה ES שונים באותה דגימה, כל אחד על וקטור $G$ אחר).
+* **בחירת הווקטור המייצג במהלך האלגוריתם לפי טיב ההתאמה (`compute_es_g_fit`):** כאשר ES מתאים ליותר מווקטור $G$ פנוי אחד באותה דגימה, הווקטור המייצג נבחר **במהלך האלגוריתם עצמו** לפי טיב ההתאמה הטוב ביותר בסדר הלקסיקוגרפי הבא:
+  1. יחס חפיפה (Jaccard תחת הכלה מלאה): $\text{Overlap}(e,g) = \frac{|P_e|}{|P_g|}$.
+  2. יחס אנרגיית הזנב: $\text{Energy}(e,g) = \frac{\sum_{p \in P_e} |G_p|^2}{\sum_{p \in P_g} |G_p|^2}$.
+  3. עוצמת טעינה ממוצעת על סמני החתימה: $\overline{|G|}_{P_e}$.
+* **פונקציית מטרה ועצירה טבעית ב-$r < 2$:** בכל צעד נבחרת החתימה הממקסמת $\text{Score}(\text{ES}) = \left[ \sum_{g \in \text{New}(\text{ES})} w(g) \right] \times \sqrt{|\text{New}(\text{ES})|}$ (עם שבירת שוויון לטובת טיב התאמה ממוצע גבוה יותר ואורך חתימה גדול יותר). האלגוריתם **עוצר מיד** ברגע שאין עוד ES שחוזר בלפחות 2 דגימות שונות (אין כפיית כיסוי 100%).
 
 ---
 
-### 7. בקרת איכות שחזור ($R^2$ ו-$\Delta R^2$)
-כדי לוודא שהסט המינימלי של חתימות ה-$\text{ES}$ אינו מאבד מידע ביולוגי חשוב, הפלטפורמה מחשבת לכל דאטה-סט:
-1. **$R^2_{\text{full}}$:** איכות השחזור של מטריצת הנתונים $\ln(X)$ תוך שימוש בכל וקטורי ה-$G$ של הדאטה-סט.
-2. **$R^2_{\text{optimal}}$:** איכות השחזור תוך שימוש **אך ורק בווקטורי ה-$G$ שכוסו על ידי חתימות ה-$\text{ES}$ שנבחרו**.
-3. **אובדן הדחיסה ($\Delta R^2 = R^2_{\text{full}} - R^2_{\text{optimal}}$):** ערך של $\Delta R^2 < 0.05$ מעיד על שחזור באיכות גבוהה מאוד (High Fidelity).
+### 7. מדדים מדויקים על הווקטורים המייצגים בלבד (Coverage, Variance & $R^2$)
+כל מדדי הפלט — אחוז כיסוי וקטורי ה-$G$, אחוז השונות המוסברת, ודיוק השחזור $R^2$ — מחושבים **אך ורק על הווקטורים המייצגים** שהאלגוריתם זיהה והקצה בפועל (בהתאמה מלאה 1-ל-1 לתאי `ES_Conflict_Free_Matrix`):
+1. **$R^2_{\text{full}}$:** איכות השחזור של מטריצת הנתונים $\ln(X)$ תוך שימוש בכל וקטורי ה-$G$ הפעילים של הדגימה.
+2. **$R^2_{\text{optimal}}$:** איכות השחזור תוך שימוש **אך ורק בווקטורי ה-$G$ המייצגים שהוקצו ע"י האלגוריתם**.
+3. **אובדן הדחיסה ($\Delta R^2 = R^2_{\text{full}} - R^2_{\text{optimal}}$):** ערך של $\Delta R^2 < 0.05$ מעיד על שחזור באיכות גבוהה (High Fidelity). עבור קבצי זנבות בלבד (ללא מטריצת $L$), מדדי ה-$R^2$ מדווחים בשקיפות כ-`N/A`.
 
 ---
 
@@ -138,10 +137,10 @@ For an expression matrix $X$, log-expression is decomposed into the baseline sta
 $$\ln(X_{i,j}) = \sum_{\alpha=0}^K G_{i,\alpha} \cdot L_{j,\alpha}$$
 Each process vector $G_k$ carries a normalized variance weight $w(g_k) = \|L_k\|^2 / \sum_{\alpha \ge 1} \|L_\alpha\|^2$.
 
-### 3. Adaptive Candidate ES Mining (Exact Combinatorics vs Fast Intersection)
-- **Auto (Dynamic Load Balancing):** Calculates exact combinatorial workload $\sum_{g} \sum_{k} \binom{|G|}{k}$. If tractable ($\le 1,000,000$ subsets), performs complete exhaustive enumeration. For high-dimensional datasets with thousands of genes, safely transitions to sign-consistent intersection mining in $O(N_G^2 \cdot |G|)$ time to eliminate memory overhead.
-- **Force Exact Combinatorial:** Explicitly forces full subset enumeration $\binom{|G|}{k}$ across all G-vectors.
-- **Force Fast Intersection Mining:** Explicitly computes direct ($+$) and inverse ($-$) concordant pairwise intersections without combinatorial bottleneck.
+### 3. Automatic Geometric Elbow Tails & Adaptive Candidate Mining
+- **Geometric Elbow Tail Detection (`find_tails_geometric` / `tail_proteins`):** Replaces fixed `|G| >= 0.05` cutoffs by sorting each continuous $G$-vector around its zero-crossing and locating the geometric elbow point furthest from the chord on each side (bounded by `min_tail_pct=0.5%` to `max_tail_pct=20.0%`).
+- **Auto (Dynamic Load Balancing):** Calculates exact combinatorial workload $\sum_{g} \sum_{k} \binom{|G|}{k}$. Up to `3,500,000` subsets, runs sorted-once exact enumeration in seconds. For high-dimensional panels, safely transitions to sign-consistent intersection mining in $O(N_G^2 \cdot |G|)$ time.
+- **Force Exact Combinatorial / Force Fast Intersection Mining:** Full user override.
 
-### 4. Full-ES Containment, Strict 1-to-1 Per-Dataset Set Cover & R² Verification
-An ES of length $k$ matches a G-vector **only via 100% full containment** ($P_{\text{ES}} \subseteq P_G$, zero partial matches and zero sign contradictions). At each greedy step, the solver selects the unique ES maximizing $\text{Score}(\text{ES}) = \left[\sum_{g \in \text{New}(\text{ES})} w(g)\right] \times \sqrt{|\text{New}(\text{ES})|}$ subject to strict bi-directional uniqueness: **at most 1 G-vector per `(Dataset, ES)` pair** (highest variance weight if multiple match) and **at most 1 ES per G-vector**, guaranteeing exact 1-to-1 consistency with `ES_Conflict_Free_Matrix` and quantitative verification via $R^2_{\text{optimal}}$ and $\Delta R^2 = R^2_{\text{full}} - R^2_{\text{optimal}}$.
+### 4. Orthogonal 1-to-1 Best-Fit Set Cover, Natural Stopping & Representative-Only Metrics
+An ES of length $k$ matches a single $G$-vector within a sample **only via 100% full containment** ($P_{\text{ES}} \subseteq P_G$, zero partial matches, zero cross-vector mixing, zero sign contradictions). Within every sample, each ES maps to **at most one $G$-vector** and each $G$-vector maps to **at most one ES**. Whenever an ES matches multiple uncovered $G$-vectors in a sample, the representative is selected **during the algorithm by Best-Fit** (`compute_es_g_fit`: overlap ratio $|P_e|/|P_g|$ $\rightarrow$ tail energy alignment $\rightarrow$ loading magnitude). An Exact Incremental Dirty-Set Max-Heap solves the Hybrid Greedy objective $\text{Score}(\text{ES}) = [\sum w(g)] \times \sqrt{|\text{New}(\text{ES})|}$ and stops cleanly when no remaining ES recurs in $\ge 2$ distinct samples. Coverage, Variance, and $R^2$ are computed **strictly over the assigned representative $G$-vectors** (with honest `N/A` $R^2$ when `L`-matrices are absent).

@@ -33,6 +33,7 @@ import re
 import glob
 import time
 import math
+import heapq
 import html
 import zipfile
 import tempfile
@@ -45,6 +46,84 @@ import pandas as pd
 import openpyxl
 from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
 from openpyxl.utils import get_column_letter
+
+
+def get_max_distance_point(x, y):
+    """Elbow: point furthest from the line joining first and last points (both axes normalized to [0,1])."""
+    if len(x) < 3:
+        return len(x) // 2
+    xr = x.max() - x.min() or 1
+    yr = y.max() - y.min()
+    if yr == 0:
+        return len(x) // 2
+    xn, yn = (x - x.min()) / xr, (y - y.min()) / yr
+    return int(np.argmax(np.abs(xn - yn) / np.sqrt(2)))
+
+
+def find_zero_crossing(values):
+    ch = np.where(np.diff(np.sign(values)) != 0)[0]
+    return int(ch[0]) if len(ch) else len(values) // 2
+
+
+def find_tails_geometric(values, is_g0=False, min_tail_pct=0.5, max_tail_pct=20.0):
+    """
+    Automatic geometric elbow tail detection for a single G-vector (lab standard).
+    Input:  values of one G vector (one value per feature, at least 10).
+    Output: (bottom_idx, top_idx), positions in the SORTED values such that
+            negative tail = sorted[:bottom_idx], positive tail = sorted[top_idx:].
+    """
+    values = np.sort(np.asarray(values, float))
+    n = len(values)
+    if n < 10:
+        raise ValueError('need >= 10 features')
+    x = np.arange(n)
+    zero_idx = find_zero_crossing(values)
+    min_points = max(3, int(n * 0.01))
+    zero_idx = max(min_points, min(zero_idx, n - min_points))
+    xb, yb = x[:zero_idx], values[:zero_idx]
+    bottom_idx = int(xb[get_max_distance_point(xb, yb)]) if len(xb) >= 3 else zero_idx // 2
+    if is_g0:
+        top_idx = n
+    else:
+        xt, yt = x[zero_idx:], values[zero_idx:]
+        top_idx = int(xt[get_max_distance_point(xt, yt)]) if len(xt) >= 3 else zero_idx + (n - zero_idx) // 2
+    min_idx = max(1, int(n * min_tail_pct / 100))
+    max_idx = max(min_idx, int(n * max_tail_pct / 100))
+    bottom_idx = max(min_idx, min(bottom_idx, max_idx))
+    if not is_g0:
+        top_idx = max(n - max_idx, min(top_idx, n - min_idx))
+    # negative tail = sorted[:bottom_idx], positive tail = sorted[top_idx:]
+    return bottom_idx, top_idx
+
+
+def tail_proteins(names, values, is_g0=False, min_tail_pct=0.5, max_tail_pct=20.0):
+    """Wrapper: returns the tail proteins of one G vector with their signs, e.g. {'EGFR': '+', 'CD44': '-'}."""
+    values = np.asarray(values, float)
+    order = np.argsort(values)
+    b, t = find_tails_geometric(values, is_g0, min_tail_pct, max_tail_pct)
+    neg = {names[i]: '-' for i in order[:b]}
+    pos = {names[i]: '+' for i in order[t:]}
+    return {**neg, **pos}
+
+
+def compute_es_g_fit(es_dict, g):
+    """
+    Quantifies how tightly a matched G-vector `g` represents candidate signature `es_dict`
+    (assuming 100% Full-ES Containment P_e <= P_g).
+    Higher is better:
+      1. overlap_ratio = |P_e| / |P_g|  (exact Jaccard similarity since P_e <= P_g)
+      2. energy_ratio  = sum_{p in P_e} |G_p|^2 / sum_{p in P_g} |G_p|^2  (geometric alignment)
+      3. mean_mag      = mean_{p in P_e} |G_p|  (loading magnitude strength)
+    """
+    mags = g.get('magnitudes', {})
+    g_cnt = max(1, g.get('count', len(g.get('signs', {}))))
+    es_len = max(1, len(es_dict))
+    overlap_ratio = es_len / g_cnt
+    es_sq = sum(mags.get(p, 1.0) ** 2 for p in es_dict)
+    tot_sq = sum(v ** 2 for v in mags.values()) or 1.0
+    energy_ratio = es_sq / tot_sq
+    mean_mag = sum(mags.get(p, 1.0) for p in es_dict) / es_len
+    return overlap_ratio, energy_ratio, mean_mag
 
 
 def canon_dict(d):
@@ -164,11 +243,14 @@ def _classify_xlsx_fast(source):
 
             if any(re.match(r'^G\d+[+-]$', x) for x in first_row_inline):
                 return 'tail_table'
+            if sum(1 for x in first_row_inline if re.match(r'^G\d+$', x)) >= 2:
+                return 'g_matrix'
             if not first_row_s_idxs or 'xl/sharedStrings.xml' not in names:
                 return None
 
             max_idx = max(first_row_s_idxs)
             idx = 0
+            g_plain_hits = 0
             with zf.open('xl/sharedStrings.xml') as ssf:
                 for _, elem in ET.iterparse(ssf, events=('end',)):
                     if elem.tag.rsplit('}', 1)[-1] == 'si':
@@ -176,10 +258,14 @@ def _classify_xlsx_fast(source):
                             txt = ''.join(elem.itertext()).strip()
                             if re.match(r'^G\d+[+-]$', txt):
                                 return 'tail_table'
+                            if re.match(r'^G\d+$', txt):
+                                g_plain_hits += 1
                         idx += 1
                         elem.clear()
                         if idx > max_idx:
                             break
+            if g_plain_hits >= 2:
+                return 'g_matrix'
             return None
     except Exception:
         return None
@@ -204,7 +290,7 @@ def _derive_sample_name(rel_path, existing_names):
     else:
         fname = parts[-1]
         base_name = os.path.splitext(fname)[0].strip()
-        generic_files = {'data', 'dataset', 'tail_proteins', 'tails', 'sa', 'sa_data'}
+        generic_files = {'data', 'dataset', 'tail_proteins', 'tails', 'sa', 'sa_data', 'g', 'l'}
         generic_dirs = {
             'surprisal analysis', 'surprisal_analysis', 'sa', 'data', 'output',
             'results', 'all patients (without isotope)', 'all_patients', 'input'
@@ -237,11 +323,240 @@ def _derive_sample_name(rel_path, existing_names):
     return sample_name
 
 
-def parse_excel_sample(file_path, sample_name, threshold=0.05, min_overlap=2):
+def _extract_tails_for_vector(prots, vals, min_tail_pct=0.5, max_tail_pct=20.0, fallback_threshold=0.05):
+    """
+    Extracts tail features and signs for one continuous G-vector using the lab's
+    automatic geometric elbow algorithm (`tail_proteins`). Falls back to a magnitude
+    cutoff only for tiny synthetic/toy tables with fewer than 10 features.
+    """
+    val_map = dict(zip(prots, vals))
+    if len(prots) >= 10:
+        tp = tail_proteins(prots, vals, is_g0=False, min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct)
+        signs = {p: (1 if s == '+' else -1) for p, s in tp.items()}
+        magnitudes = {p: float(abs(val_map[p])) for p in tp}
+    else:
+        signs = {}
+        magnitudes = {}
+        thr = fallback_threshold if fallback_threshold is not None else 0.05
+        for p_name, val in zip(prots, vals):
+            if abs(val) >= thr:
+                signs[p_name] = 1 if val > 0 else -1
+                magnitudes[p_name] = float(abs(val))
+    return signs, magnitudes
+
+
+def _fast_read_numeric_l_xlsx(l_source):
+    """
+    Ultra-fast (~8-10x faster than openpyxl DOM) exact reader for dense numeric L.xlsx sheets.
+    Falls back transparently to pandas.read_excel whenever cells are sparse or non-numeric.
+    Returns numpy array of L0..L{k} columns ordered by index, or None if fallback is needed.
+    """
+    try:
+        if hasattr(l_source, 'seek'):
+            l_source.seek(0)
+        with zipfile.ZipFile(l_source, 'r') as zf:
+            names = zf.namelist()
+            sheet_candidates = sorted(n for n in names if n.startswith('xl/worksheets/sheet') and n.endswith('.xml'))
+            if not sheet_candidates:
+                return None
+            ss_name = [n for n in names if n.endswith('sharedStrings.xml')]
+            ss = []
+            if ss_name:
+                ss = re.findall(r'<t[^>]*>([^<]*)</t>', zf.read(ss_name[0]).decode('utf-8', 'ignore'))
+            xml = zf.read(sheet_candidates[0]).decode('utf-8', 'ignore')
+            m_row1 = re.search(r'<row[^>]*>(.*?)</row>', xml)
+            if not m_row1:
+                return None
+            hdrs = []
+            for cm in re.finditer(r'<c([^>]*)>(.*?)</c>', m_row1.group(1)):
+                attrs, body = cm.group(1), cm.group(2)
+                vm = re.search(r'<v>([^<]*)</v>', body)
+                if not vm:
+                    hdrs.append('')
+                    continue
+                v = vm.group(1)
+                if 't="s"' in attrs and v.isdigit() and int(v) < len(ss):
+                    hdrs.append(ss[int(v)])
+                else:
+                    hdrs.append(v)
+            n_cols = len(hdrs)
+            l_idx = sorted(
+                [i for i, h in enumerate(hdrs) if re.match(r'^L\d+$', h.strip())],
+                key=lambda i: int(hdrs[i].strip()[1:])
+            )
+            if n_cols == 0 or not l_idx:
+                return None
+            rest = xml[m_row1.end():]
+            # Guarantee strictly dense numeric data rows (no string cells, no missing cells)
+            if 't="s"' in rest or 't="str"' in rest or 't="inlineStr"' in rest:
+                return None
+            row_count = rest.count('<row')
+            all_v = re.findall(r'<v>([^<]+)</v>', rest)
+            if row_count == 0 or len(all_v) != row_count * n_cols:
+                return None
+            mat = np.array(all_v, dtype=np.float64).reshape(row_count, n_cols)
+            return mat[:, l_idx]
+    except Exception:
+        return None
+    finally:
+        if hasattr(l_source, 'seek'):
+            try:
+                l_source.seek(0)
+            except Exception:
+                pass
+
+
+def _read_active_g_nums_from_tail_header(tail_source):
+    """Quickly reads row 1 of a tail_proteins.xlsx file via XML (with pandas fallback) to get active significant G indices."""
+    try:
+        if hasattr(tail_source, 'seek'):
+            tail_source.seek(0)
+        try:
+            with zipfile.ZipFile(tail_source, 'r') as zf:
+                names = zf.namelist()
+                ss_name = [n for n in names if n.endswith('sharedStrings.xml')]
+                if ss_name:
+                    ss_text = zf.read(ss_name[0]).decode('utf-8', 'ignore')
+                    g_hdrs = re.findall(r'<t[^>]*>(G\d+[+-])</t>', ss_text)
+                    if g_hdrs:
+                        return sorted(set(int(re.search(r'G(\d+)', h).group(1)) for h in g_hdrs))
+        except Exception:
+            pass
+        if hasattr(tail_source, 'seek'):
+            tail_source.seek(0)
+        df_hdr = pd.read_excel(tail_source, nrows=0)
+        g_cols = [c for c in df_hdr.columns if re.match(r'^G\d+[+-]$', str(c).strip())]
+        nums = sorted(set(int(re.search(r'G(\d+)', str(c)).group(1)) for c in g_cols))
+        return nums if nums else None
+    except Exception:
+        return None
+    finally:
+        if hasattr(tail_source, 'seek'):
+            try:
+                tail_source.seek(0)
+            except Exception:
+                pass
+
+
+def parse_split_gl_sample(g_source, l_source, sample_name, active_g_nums=None,
+                          min_tail_pct=0.5, max_tail_pct=20.0, threshold=0.05):
+    """
+    Parses paired separate G.xlsx + L.xlsx files from an ROI folder, extracts tails
+    via the automatic geometric elbow algorithm (`tail_proteins`), and computes true
+    variance weights w(g) and R² baseline.
+    """
+    if hasattr(g_source, 'seek'):
+        g_source.seek(0)
+    raw_g = pd.read_excel(g_source, header=None)
+    h_idx = 0
+    for r in range(min(10, raw_g.shape[0])):
+        row = [str(x).strip() for x in raw_g.iloc[r].tolist()]
+        if any(re.match(r'^G\d+$', x) for x in row):
+            h_idx = r
+            break
+
+    prot_col = 0
+    for c in range(raw_g.shape[1]):
+        col_vals = [str(x).strip().upper() for x in raw_g.iloc[h_idx + 1:, c].dropna()]
+        if any(len(v) > 1 and not v.replace('.', '', 1).replace('-', '', 1).replace('E', '', 1).isdigit() for v in col_vals[:50]):
+            prot_col = c
+            break
+
+    df_g_data = raw_g.iloc[h_idx + 1:, :].copy()
+    prots = [p for p in df_g_data[prot_col].astype(str).str.strip().str.upper().tolist() if p and p != 'NAN']
+    df_g_data = df_g_data.iloc[:len(prots), :]
+
+    g_cols = {}
+    for c in range(raw_g.shape[1]):
+        hdr = str(raw_g.iloc[h_idx, c]).strip()
+        if re.match(r'^G\d+$', hdr):
+            g_cols[hdr] = c
+
+    n_comps = len(g_cols)
+    G_full = np.zeros((len(prots), n_comps))
+    for i in range(n_comps):
+        g_key = f"G{i}"
+        if g_key in g_cols:
+            G_full[:, i] = pd.to_numeric(df_g_data[g_cols[g_key]], errors='coerce').fillna(0.0).values
+
+    L_full = None
+    X_log = None
+    r2_full = None
+    l_energies = None
+    n_cells = 0
+
+    if l_source is not None:
+        L_fast = _fast_read_numeric_l_xlsx(l_source)
+        if L_fast is not None:
+            n_c = min(n_comps, L_fast.shape[1])
+            G_full = G_full[:, :n_c]
+            L_full = np.nan_to_num(L_fast[:, :n_c], nan=0.0)
+        else:
+            if hasattr(l_source, 'seek'):
+                l_source.seek(0)
+            raw_l = pd.read_excel(l_source)
+            l_cols = sorted(
+                [c for c in raw_l.columns if re.match(r'^L\d+$', str(c).strip())],
+                key=lambda x: int(re.search(r'\d+', str(x)).group(0))
+            )
+            n_c = min(n_comps, len(l_cols))
+            G_full = G_full[:, :n_c]
+            L_full = raw_l[l_cols[:n_c]].apply(pd.to_numeric, errors='coerce').fillna(0.0).values
+        n_comps = n_c
+        n_cells = L_full.shape[0]
+        X_log = G_full @ L_full.T
+        l_energies = np.sum(L_full ** 2, axis=0)
+
+    if active_g_nums:
+        g_nums = [k for k in active_g_nums if 1 <= k < n_comps]
+    else:
+        g_nums = list(range(1, n_comps))
+
+    if L_full is not None and X_log is not None:
+        dev_energy = float(np.sum([l_energies[k] for k in g_nums])) if g_nums else 1.0
+        r2_full = compute_r2_vectorized(X_log, G_full[:, [0] + g_nums], L_full[:, [0] + g_nums])
+    else:
+        dev_energy = 1.0
+
+    sample_g_vectors = []
+    for g_num in g_nums:
+        vals = G_full[:, g_num]
+        signs, magnitudes = _extract_tails_for_vector(
+            prots, vals, min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct, fallback_threshold=threshold
+        )
+        w = float(l_energies[g_num] / dev_energy) if (l_energies is not None and dev_energy > 0) else (1.0 / len(g_nums) if g_nums else 0.0)
+        sample_g_vectors.append({
+            'gkey': f"{sample_name}_G{g_num}",
+            'roi': sample_name,
+            'g_num': g_num,
+            'signs': signs,
+            'magnitudes': magnitudes,
+            'prots': set(signs.keys()),
+            'count': len(signs),
+            'weight': w
+        })
+
+    sample_info = {
+        'roi_id': sample_name,
+        'proteins': prots,
+        'n_cells': n_cells,
+        'G_all': G_full if L_full is not None else None,
+        'L_all': L_full,
+        'X_log': X_log,
+        'r2_full': r2_full,
+        'l_energies': l_energies,
+        'dev_energy': dev_energy
+    }
+    return sample_info, sample_g_vectors
+
+
+def parse_excel_sample(file_path, sample_name, threshold=0.05, min_overlap=2,
+                       min_tail_pct=0.5, max_tail_pct=20.0):
     """
     Parses a single Excel file (or BytesIO stream) containing either:
-    1. 'Gvalues' and 'Lambavalues' sheets (Surprisal Analysis Matrix)
-    2. A tail_proteins sheet (columns with G*+ and G*-)
+    1. 'Gvalues' and 'Lambavalues' sheets (Surprisal Analysis Matrix -> automatic geometric elbow tails)
+    2. A standalone continuous G matrix sheet (columns G0, G1, ... -> automatic geometric elbow tails)
+    3. A pre-extracted tail_proteins sheet (columns with G*+ and G*-)
     """
     if hasattr(file_path, 'seek'):
         file_path.seek(0)
@@ -307,12 +622,9 @@ def parse_excel_sample(file_path, sample_name, threshold=0.05, min_overlap=2):
         sample_g_vectors = []
         for g_num in range(1, n_comps):
             vals = G_full[:, g_num]
-            signs = {}
-            magnitudes = {}
-            for p_name, val in zip(prots, vals):
-                if abs(val) >= threshold:
-                    signs[p_name] = 1 if val > 0 else -1
-                    magnitudes[p_name] = float(abs(val))
+            signs, magnitudes = _extract_tails_for_vector(
+                prots, vals, min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct, fallback_threshold=threshold
+            )
             w = float(l_energies[g_num] / dev_energy) if dev_energy > 0 else 0.0
             sample_g_vectors.append({
                 'gkey': f"{sample_name}_G{g_num}",
@@ -338,26 +650,45 @@ def parse_excel_sample(file_path, sample_name, threshold=0.05, min_overlap=2):
         }
         return sample_info, sample_g_vectors
 
-    # Format 2: Tail proteins/genes format
+    # Format 2: Pre-extracted Tail proteins/genes table (G1+, G1-, ...) or standalone G matrix (G0, G1, ...)
     df_tail = xl.parse(0)
     g_cols = [c for c in df_tail.columns if re.match(r'^G\d+[+-]$', str(c).strip())]
-    g_nums = sorted(set(int(re.search(r'G(\d+)', c).group(1)) for c in g_cols))
+    if not g_cols:
+        # Check if standalone continuous G matrix (G0, G1, G2...)
+        plain_g_cols = [c for c in df_tail.columns if re.match(r'^G\d+$', str(c).strip())]
+        if len(plain_g_cols) >= 2:
+            if hasattr(file_path, 'seek'):
+                file_path.seek(0)
+            return parse_split_gl_sample(
+                file_path, None, sample_name,
+                min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct, threshold=threshold
+            )
+
+    g_nums = sorted(set(int(re.search(r'G(\d+)', str(c)).group(1)) for c in g_cols))
 
     sample_g_vectors = []
     all_prots = set()
     for n in g_nums:
         signs = {}
         magnitudes = {}
-        for s, col in [('+', f'G{n}+'), ('-', f'G{n}-')]:
+        for s, col, val_col in [('+', f'G{n}+', f'G{n}+Value'), ('-', f'G{n}-', f'G{n}-Value')]:
             if col in df_tail.columns:
-                col_series = df_tail[col].dropna().tolist()
+                has_val_col = val_col in df_tail.columns
+                col_series = df_tail[col].dropna()
                 total_in_col = max(1, len(col_series))
-                for rank_idx, p in enumerate(col_series):
-                    p = str(p).strip().upper()
+                for rank_idx, (row_i, p_raw) in enumerate(col_series.items()):
+                    p = str(p_raw).strip().upper()
                     if p and p != 'NAN':
                         signs[p] = 1 if s == '+' else -1
-                        # Higher rank in tail table = slightly higher priority weight
-                        magnitudes[p] = 1.0 + (total_in_col - rank_idx) / total_in_col
+                        mag = None
+                        if has_val_col:
+                            try:
+                                v_num = float(df_tail.at[row_i, val_col])
+                                if not math.isnan(v_num):
+                                    mag = abs(v_num)
+                            except Exception:
+                                mag = None
+                        magnitudes[p] = mag if mag is not None else (1.0 + (total_in_col - rank_idx) / total_in_col)
                         all_prots.add(p)
         if len(signs) >= max(1, min_overlap):
             sample_g_vectors.append({
@@ -378,27 +709,38 @@ def parse_excel_sample(file_path, sample_name, threshold=0.05, min_overlap=2):
         'G_all': None,
         'L_all': None,
         'X_log': None,
-        'r2_full': 1.0,
+        'r2_full': None,
         'l_energies': None,
         'dev_energy': 1.0
     }
     return sample_info, sample_g_vectors
 
 
-def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_overlap=2):
+def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_overlap=2,
+                     min_tail_pct=0.5, max_tail_pct=20.0):
     """
     Ingests user-supplied Excel files, ZIP archives, or directories.
-    Uses ultra-fast XML pre-screening (_classify_xlsx_fast) to skip non-SA Excel
-    files without loading them into memory, avoids extracting non-SA files from
-    ZIP archives, and prevents duplicate loading when secondary tail variants
-    (e.g. G_tail_4_proteins.xlsx) coexist with tail_proteins.xlsx in the same folder.
+    - Uses ultra-fast XML pre-screening (_classify_xlsx_fast) to skip non-SA Excel
+      files without loading them into memory.
+    - Automatically pairs separate G.xlsx + L.xlsx files inside an ROI folder (running
+      the lab's geometric elbow tail detector and true R² reconstruction).
+    - Reads ZIP archives directly in memory (BytesIO) without extracting junk files to disk.
     """
     all_g_data = []
     all_roi_info = {}
     skipped_invalid = 0
 
-    # Auxiliary secondary tail filenames to ignore when canonical tail_proteins.xlsx exists in same folder
     auxiliary_tail_names = {'g_tail_4_proteins.xlsx', 'g_tail_4_proteins.xls'}
+
+    def _register_sample(sample_name, s_info, s_g_vecs):
+        nonlocal skipped_invalid
+        if s_g_vecs:
+            all_roi_info[sample_name] = s_info
+            for g in s_g_vecs:
+                g['g_idx'] = len(all_g_data)
+                all_g_data.append(g)
+        else:
+            skipped_invalid += 1
 
     def _process_source(source_obj, rel_path, is_xlsx=True):
         nonlocal skipped_invalid
@@ -410,15 +752,10 @@ def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_over
         sample_name = _derive_sample_name(rel_path, all_roi_info)
         try:
             s_info, s_g_vecs = parse_excel_sample(
-                source_obj, sample_name, threshold=threshold, min_overlap=min_overlap
+                source_obj, sample_name, threshold=threshold, min_overlap=min_overlap,
+                min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct
             )
-            if s_g_vecs:
-                all_roi_info[sample_name] = s_info
-                for g in s_g_vecs:
-                    g['g_idx'] = len(all_g_data)
-                    all_g_data.append(g)
-            else:
-                skipped_invalid += 1
+            _register_sample(sample_name, s_info, s_g_vecs)
         except Exception as e:
             skipped_invalid += 1
             print(f"Warning: Failed parsing file {rel_path}: {e}")
@@ -431,9 +768,7 @@ def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_over
         for fp in file_paths:
             if fp.lower().endswith('.zip'):
                 with zipfile.ZipFile(fp, 'r') as zf:
-                    # Group Excel members by directory to detect canonical tail_proteins.xlsx
-                    members = []
-                    dir_files_lower = defaultdict(set)
+                    dir_members = defaultdict(dict)
                     for info in zf.infolist():
                         if info.is_dir():
                             continue
@@ -446,38 +781,77 @@ def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_over
                         if fname.lower().endswith(('.xlsx', '.xls')):
                             found_any_excel = True
                             mdir = os.path.dirname(mname)
-                            dir_files_lower[mdir].add(fname.lower())
-                            members.append((mname, mdir, fname, info))
+                            dir_members[mdir][fname.lower()] = (mname, fname, info)
 
-                    members.sort(key=lambda x: x[0])
-                    for mname, mdir, fname, info in members:
-                        fn_low = fname.lower()
-                        if fn_low in auxiliary_tail_names and 'tail_proteins.xlsx' in dir_files_lower[mdir]:
-                            skipped_invalid += 1
+                    for mdir in sorted(dir_members.keys()):
+                        fmap = dir_members[mdir]
+                        # Paired G.xlsx + L.xlsx in same ROI folder -> geometric elbow + real R²
+                        if 'g.xlsx' in fmap and 'l.xlsx' in fmap:
+                            g_mname, _, g_info = fmap['g.xlsx']
+                            _, _, l_info = fmap['l.xlsx']
+                            active_nums = None
+                            if 'tail_proteins.xlsx' in fmap:
+                                active_nums = _read_active_g_nums_from_tail_header(io.BytesIO(zf.read(fmap['tail_proteins.xlsx'][2])))
+                            sample_name = _derive_sample_name(g_mname, all_roi_info)
+                            try:
+                                s_info, s_g_vecs = parse_split_gl_sample(
+                                    io.BytesIO(zf.read(g_info)), io.BytesIO(zf.read(l_info)),
+                                    sample_name, active_g_nums=active_nums,
+                                    min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct, threshold=threshold
+                                )
+                                _register_sample(sample_name, s_info, s_g_vecs)
+                            except Exception as e:
+                                skipped_invalid += 1
+                                print(f"Warning: Failed parsing paired G/L in {mdir}: {e}")
+                            skipped_invalid += max(0, len(fmap) - 2)
                             continue
-                        is_xlsx = fn_low.endswith('.xlsx')
-                        try:
-                            raw_bytes = zf.read(info)
-                            buf = io.BytesIO(raw_bytes)
-                            _process_source(buf, mname, is_xlsx=is_xlsx)
-                        except Exception as e:
-                            skipped_invalid += 1
-                            print(f"Warning: Failed reading ZIP member {mname}: {e}")
+
+                        has_canonical_tail = 'tail_proteins.xlsx' in fmap
+                        for fn_low in sorted(fmap.keys()):
+                            mname, fname, info = fmap[fn_low]
+                            if fn_low in auxiliary_tail_names and has_canonical_tail:
+                                skipped_invalid += 1
+                                continue
+                            is_xlsx = fn_low.endswith('.xlsx')
+                            try:
+                                buf = io.BytesIO(zf.read(info))
+                                _process_source(buf, mname, is_xlsx=is_xlsx)
+                            except Exception as e:
+                                skipped_invalid += 1
+                                print(f"Warning: Failed reading ZIP member {mname}: {e}")
             elif fp.lower().endswith(('.xlsx', '.xls')) and not os.path.basename(fp).startswith('~$'):
                 found_any_excel = True
                 _process_source(fp, os.path.basename(fp), is_xlsx=fp.lower().endswith('.xlsx'))
 
     if folder_path and os.path.isdir(folder_path):
         for root, _, files in os.walk(folder_path):
-            files_lower = {f.lower() for f in files}
-            has_canonical_tail = 'tail_proteins.xlsx' in files_lower
-            for f in sorted(files):
-                if f.startswith('~$') or f.startswith('.'):
-                    continue
-                fn_low = f.lower()
-                if not fn_low.endswith(('.xlsx', '.xls')):
-                    continue
-                found_any_excel = True
+            fmap = {f.lower(): f for f in files if not f.startswith('~$') and not f.startswith('.') and f.lower().endswith(('.xlsx', '.xls'))}
+            if not fmap:
+                continue
+            found_any_excel = True
+            if 'g.xlsx' in fmap and 'l.xlsx' in fmap:
+                g_path = os.path.join(root, fmap['g.xlsx'])
+                l_path = os.path.join(root, fmap['l.xlsx'])
+                active_nums = None
+                if 'tail_proteins.xlsx' in fmap:
+                    active_nums = _read_active_g_nums_from_tail_header(os.path.join(root, fmap['tail_proteins.xlsx']))
+                rel = os.path.relpath(g_path, folder_path)
+                sample_name = _derive_sample_name(rel, all_roi_info)
+                try:
+                    s_info, s_g_vecs = parse_split_gl_sample(
+                        g_path, l_path, sample_name, active_g_nums=active_nums,
+                        min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct, threshold=threshold
+                    )
+                    _register_sample(sample_name, s_info, s_g_vecs)
+                except Exception as e:
+                    skipped_invalid += 1
+                    print(f"Warning: Failed parsing paired G/L in {root}: {e}")
+                skipped_invalid += max(0, len(fmap) - 2)
+                continue
+
+            has_canonical_tail = 'tail_proteins.xlsx' in fmap
+            for fn_low in sorted(fmap.keys()):
+                f = fmap[fn_low]
                 if fn_low in auxiliary_tail_names and has_canonical_tail:
                     skipped_invalid += 1
                     continue
@@ -492,18 +866,21 @@ def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_over
         print(f"[Ingest] Loaded {len(all_roi_info)} valid SA dataset(s); skipped {skipped_invalid} non-SA / auxiliary Excel file(s).")
 
     if not all_g_data:
-        raise ValueError("Could not extract any valid G-vectors from the provided files. Please verify that the Excel sheets match Format A (Gvalues/Lambavalues) or Format B (G1+/G1- Tails).")
+        raise ValueError("Could not extract any valid G-vectors from the provided files. Please verify that the Excel sheets match Format A (Gvalues/Lambavalues or paired G.xlsx/L.xlsx) or Format B (G1+/G1- Tails).")
 
     return all_roi_info, all_g_data
 
 
-def inspect_user_data(file_paths=None, threshold=0.05):
+def inspect_user_data(file_paths=None, threshold=0.05, min_tail_pct=0.5, max_tail_pct=20.0):
     """
     Pre-Flight Dataset Inspection before running the full greedy algorithm.
     Returns counts of datasets, G-vectors, unique & shared genes/proteins,
     tail length distribution, suggested sequence length bounds, and estimated runtime.
     """
-    roi_info, g_data = ingest_user_data(file_paths=file_paths, threshold=threshold, min_overlap=1)
+    roi_info, g_data = ingest_user_data(
+        file_paths=file_paths, threshold=threshold, min_overlap=1,
+        min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct
+    )
     num_datasets = len(roi_info)
     total_g = len(g_data)
 
@@ -524,7 +901,7 @@ def inspect_user_data(file_paths=None, threshold=0.05):
             feat_dataset_counts[p] += 1
     shared_2plus_datasets = {p for p, c in feat_dataset_counts.items() if c >= 2} if num_datasets > 1 else all_features
 
-    # Active tail features (features with |G| >= threshold in at least one G-vector)
+    # Active tail features (extracted via geometric elbow or pre-extracted tails)
     active_tail_features = set().union(*(g['prots'] for g in g_data)) if g_data else set()
 
     tail_lengths = [g['count'] for g in g_data if g['count'] > 0]
@@ -598,7 +975,7 @@ def mine_candidate_signatures(
     - "Intersection": Forces scalable sign-consistent pairwise and cluster intersection mining.
       Computes direct (+) and inverse (-) concordant intersections across all active G-vectors.
     - "Auto" (Default): Computes the exact combinatorial load sum(C(|G|, k)). If tractable
-      (<= 1,000,000 subsets), performs exact enumeration; if the space exceeds this safe bound
+      (<= 3,500,000 subsets), performs exact enumeration; if the space exceeds this safe bound
       (e.g. hundreds to 20,000+ genes where C(|G|, k) would cause Out-Of-Memory freeze),
       automatically and safely transitions to sign-consistent intersection mining.
     """
@@ -610,20 +987,20 @@ def mine_candidate_signatures(
     elif mining_mode == "Intersection":
         use_exact = False
     else:  # "Auto"
-        # 1,000,000 subsets executes in <2 seconds in Python and uses <150MB RAM
-        use_exact = (total_subsets <= 1000000)
+        # Sorted-once canonical enumeration evaluates up to 3,500,000 subsets in <2s
+        use_exact = (total_subsets <= 3500000)
 
     seen_combos = defaultdict(list)
 
     if use_exact:
         for g in g_data:
-            items = list(g['signs'].items())
+            # Sort ONCE per G-vector so every combinations(items, k) tuple is already sorted!
+            items = sorted(g['signs'].items(), key=lambda x: x[0])
             n = len(items)
             gkey = g['gkey']
             for k in range(min_es_length, min(n + 1, max_es_length + 1)):
                 for c in combinations(items, k):
-                    cd = canon_dict(dict(c))
-                    ct = tuple(sorted(cd.items()))
+                    ct = c if c[0][1] == 1 else tuple((p, -s) for p, s in c)
                     seen_combos[ct].append(gkey)
         mode_desc = f"Exact Combinatorial Enumeration ({total_subsets:,} subsets evaluated)"
         return seen_combos, mode_desc
@@ -681,18 +1058,19 @@ def mine_candidate_signatures(
                             if len(cd) >= min_es_length:
                                 candidate_cts.add(tuple(sorted(cd.items())))
 
-    # C. Supplement with feature subsets for lengths where C(n, k) is small
-    for g in g_data:
-        if g['count'] >= min_es_length:
-            trunc_len = min(12, g['count'])
-            if math.comb(trunc_len, min(trunc_len, min_es_length)) <= 500:
-                top_sub = _truncate_signature(g['signs'], g.get('magnitudes', {}), trunc_len)
-                items = list(top_sub.items())
-                for k in range(min_es_length, min(len(items) + 1, min(max_es_length, 8) + 1)):
-                    if math.comb(len(items), k) <= 1000:
-                        for c in combinations(items, k):
-                            cd = canon_dict(dict(c))
-                            candidate_cts.add(tuple(sorted(cd.items())))
+    # C. Supplement with feature subsets for compact panels (<=100 G-vectors) where C(n, k) is small
+    if len(g_data) <= 100:
+        for g in g_data:
+            if g['count'] >= min_es_length:
+                trunc_len = min(12, g['count'])
+                if math.comb(trunc_len, min(trunc_len, min_es_length)) <= 500:
+                    top_sub = _truncate_signature(g['signs'], g.get('magnitudes', {}), trunc_len)
+                    items = sorted(top_sub.items(), key=lambda x: x[0])
+                    for k in range(min_es_length, min(len(items) + 1, min(max_es_length, 8) + 1)):
+                        if math.comb(len(items), k) <= 1000:
+                            for c in combinations(items, k):
+                                ct = c if c[0][1] == 1 else tuple((p, -s) for p, s in c)
+                                candidate_cts.add(ct)
 
     # Evaluate strict Full-ES Containment across all G-vectors via fast inverted feature index
     prot_to_gidxs = defaultdict(set)
@@ -908,6 +1286,18 @@ def generate_html_summary_report(output_path, summary, params, df_es, df_mat, df
         sub_df = df.head(max_rows)
         return sub_df.to_html(index=False, border=0, classes="report-table")
 
+    def _fmt_r2(val):
+        return f"{val:.4f}" if val is not None else "N/A"
+
+    def _fmt_pct(val):
+        return f"{val}%" if val is not None else "N/A"
+
+    min_tp = params.get('min_tail_pct', 0.5)
+    max_tp = params.get('max_tail_pct', 20.0)
+    ds_cov = summary.get('datasets_covered', 0)
+    ds_tot = summary['total_samples']
+    ds_cov_pct = summary.get('datasets_covered_pct', 0.0)
+
     html_doc = f"""<!DOCTYPE html>
 <html lang="en">
 <head>
@@ -966,30 +1356,31 @@ def generate_html_summary_report(output_path, summary, params, df_es, df_mat, df
 <body>
 <div class="container">
   <h1>Surprisal Analysis (SA) – Minimal Exact Sign Signatures (ES) Report</h1>
-  <div class="subtitle">Multi-Dataset G-Vector Compression &bull; Greedy Set Cover Optimization &bull; Reconstruction Fidelity (R²)</div>
+  <div class="subtitle">Automatic Geometric Elbow Tails &bull; Strict 1-to-1 Orthogonal Best-Fit Matching &bull; Representative-Only Coverage, Variance &amp; R²</div>
 
   <div class="params-box">
     <strong>Execution Parameters:</strong>
     Min Sequence Length = <code>{params['min_es_length']}</code> &bull;
     Max Sequence Length = <code>{params['max_es_length']}</code> &bull;
-    Cutoff Loading (|G|) &ge; <code>{params['threshold']}</code> &bull;
-    Min G Recurrence &ge; <code>{params['min_g_recurrence']}</code> &bull;
+    Tail Detection = <code>Geometric Elbow ({min_tp}%&ndash;{max_tp}%)</code> &bull;
+    Min Dataset Recurrence &ge; <code>{params['min_g_recurrence']}</code> &bull;
+    Representative Rule = <code>Best-Fit to ES (1:1 per Dataset)</code> &bull;
     Mining Mode = <code>{summary.get('mining_mode', 'Standard')}</code> &bull;
     Runtime = <code>{summary['duration_sec']}s</code>
   </div>
 
-  <h2>1. Executive Summary Metrics</h2>
+  <h2>1. Executive Summary Metrics (Representative G-Vectors Only)</h2>
   <div class="kpi-grid">
-    <div class="kpi-card"><div class="kpi-label">Datasets Analyzed</div><div class="kpi-val">{summary['total_samples']}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Datasets Covered</div><div class="kpi-val">{ds_cov}/{ds_tot} ({ds_cov_pct}%)</div></div>
     <div class="kpi-card"><div class="kpi-label">Total G-Vectors</div><div class="kpi-val">{summary['total_g']:,}</div></div>
     <div class="kpi-card"><div class="kpi-label">Unique Genes/Proteins</div><div class="kpi-val">{summary.get('total_unique_features', 0):,}</div></div>
     <div class="kpi-card"><div class="kpi-label">Shared Across Datasets</div><div class="kpi-val">{summary.get('shared_all_datasets', 0):,}</div></div>
     <div class="kpi-card"><div class="kpi-label">Minimal ES Signatures</div><div class="kpi-val">{summary['es_count']}</div></div>
-    <div class="kpi-card"><div class="kpi-label">G-Vector Coverage</div><div class="kpi-val">{summary['coverage_pct']}%</div></div>
+    <div class="kpi-card"><div class="kpi-label">Representative G Coverage</div><div class="kpi-val">{summary['coverage_pct']}%</div></div>
     <div class="kpi-card"><div class="kpi-label">Explained Variance</div><div class="kpi-val">{summary['variance_explained_pct']}%</div></div>
-    <div class="kpi-card"><div class="kpi-label">Mean Optimal R²</div><div class="kpi-val">{summary['avg_r2_optimal']:.4f}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Compression Loss (ΔR²)</div><div class="kpi-val">{summary['avg_delta_r2']:.4f}</div></div>
-    <div class="kpi-card"><div class="kpi-label">High Fidelity Rate</div><div class="kpi-val">{summary['high_fidelity_pct']}%</div></div>
+    <div class="kpi-card"><div class="kpi-label">Mean Optimal R²</div><div class="kpi-val">{_fmt_r2(summary['avg_r2_optimal'])}</div></div>
+    <div class="kpi-card"><div class="kpi-label">Compression Loss (ΔR²)</div><div class="kpi-val">{_fmt_r2(summary['avg_delta_r2'])}</div></div>
+    <div class="kpi-card"><div class="kpi-label">High Fidelity Rate</div><div class="kpi-val">{_fmt_pct(summary['high_fidelity_pct'])}</div></div>
   </div>
 
   <h2>2. Visual Overview: Selected ES Signatures & Cumulative Coverage</h2>
@@ -1025,6 +1416,8 @@ def run_user_pipeline(
     min_g_recurrence=2,
     strategy='Hybrid',
     mining_mode='Auto',
+    min_tail_pct=0.5,
+    max_tail_pct=20.0,
     output_dir='output',
     progress_callback=None
 ):
@@ -1033,7 +1426,7 @@ def run_user_pipeline(
     1. Optimal_ES_Result.xlsx (5 focused sheets: Summary, Optimal_ES_SetCover, ES_Conflict_Free_Matrix, Per_Dataset_Coverage_and_R2, Per_G_Coverage_Detail)
     2. Analysis_Summary_Report.html (Visual HTML summary report)
     3. Anchor_Strategies_Comparison.xlsx (Overview benchmark sheet)
-    4. ES_Combinations.csv (Recurring candidate signatures in 2+ Gs)
+    4. ES_Combinations.csv (Recurring candidate signatures in >= min_g_recurrence distinct datasets)
     Plus Deliverables_Bundle.zip.
     """
     def log(msg, pct=None):
@@ -1047,18 +1440,24 @@ def run_user_pipeline(
     max_es_length = max(min_es_length, int(max_es_length))
     min_g_recurrence = max(1, int(min_g_recurrence))
     min_overlap = max(2, int(min_overlap))
+    min_tail_pct = max(0.1, float(min_tail_pct))
+    max_tail_pct = max(min_tail_pct, min(50.0, float(max_tail_pct)))
 
-    log("Ingesting user-supplied Surprisal Analysis datasets...", 0.05)
+    log(f"Ingesting Surprisal Analysis datasets (Geometric Elbow tails: {min_tail_pct}%–{max_tail_pct}%)...", 0.05)
 
     roi_info, g_data = ingest_user_data(
         file_paths=file_paths,
         folder_path=folder_path,
         threshold=threshold,
-        min_overlap=min_overlap
+        min_overlap=min_overlap,
+        min_tail_pct=min_tail_pct,
+        max_tail_pct=max_tail_pct
     )
 
     total_g = len(g_data)
     total_rois = len(roi_info)
+    total_available_var = sum(g['weight'] for g in g_data)
+    eff_min_recurrence = 1 if total_rois == 1 else min_g_recurrence
 
     # Compute feature sharing statistics across datasets
     ds_sets = [set(info.get('proteins', [])) or set().union(*(g['prots'] for g in g_data if g['roi'] == r_id)) for r_id, info in roi_info.items()]
@@ -1074,7 +1473,7 @@ def run_user_pipeline(
         min_es_length=min_es_length,
         max_es_length=max_es_length,
         min_overlap=min_overlap,
-        min_g_recurrence=min_g_recurrence,
+        min_g_recurrence=eff_min_recurrence,
         mining_mode=mining_mode
     )
 
@@ -1084,12 +1483,12 @@ def run_user_pipeline(
     # Map gkey -> g_idx for O(1) exact hit construction
     gkey_to_idx = {g['gkey']: g['g_idx'] for g in g_data}
 
-    # 1. Export ES_Combinations.csv (Filtered to recurring combinations in >= min_g_recurrence distinct datasets)
+    # 1. Export ES_Combinations.csv (Strictly filtered to recurring combinations in >= eff_min_recurrence distinct datasets)
     combo_records = []
     for ct, gkeys in seen_combos.items():
         unique_gkeys = sorted(set(gkeys))
         distinct_ds = {g_data[gkey_to_idx[gk]]['roi'] for gk in unique_gkeys if gk in gkey_to_idx}
-        if len(distinct_ds) >= min_g_recurrence:
+        if len(distinct_ds) >= eff_min_recurrence:
             cd = dict(ct)
             combo_records.append({
                 'Length': len(cd),
@@ -1099,89 +1498,87 @@ def run_user_pipeline(
                 'Covered_G_Vectors': "; ".join(unique_gkeys)
             })
 
-    # Fallback if no recurring combinations met min_g_recurrence across distinct datasets
-    if not combo_records:
-        for ct, gkeys in seen_combos.items():
-            unique_gkeys = sorted(set(gkeys))
-            distinct_ds = {g_data[gkey_to_idx[gk]]['roi'] for gk in unique_gkeys if gk in gkey_to_idx}
-            cd = dict(ct)
-            combo_records.append({
-                'Length': len(cd),
-                'Distinct_Datasets_Count': len(distinct_ds),
-                'Frequency_Count': len(unique_gkeys),
-                'Exact_Sign_Sequence': tuple_to_str(cd),
-                'Covered_G_Vectors': "; ".join(unique_gkeys)
-            })
-
-    df_combos = pd.DataFrame(combo_records)
+    df_combos = pd.DataFrame(combo_records, columns=[
+        'Length', 'Distinct_Datasets_Count', 'Frequency_Count', 'Exact_Sign_Sequence', 'Covered_G_Vectors'
+    ])
     if not df_combos.empty:
         df_combos.sort_values(by=['Distinct_Datasets_Count', 'Length', 'Frequency_Count'], ascending=[False, False, False], inplace=True)
     es_combinations_csv_path = os.path.join(output_dir, "ES_Combinations.csv")
     df_combos.to_csv(es_combinations_csv_path, index=False)
     log("Generated deliverable: ES_Combinations.csv (filtered full-containment recurring signatures)", 0.45)
 
-    # Select candidate modules for strict 1-to-1 per-dataset Set Cover optimization
-    log("Building exact Full-ES Containment modules with 1-per-dataset grouping...", 0.50)
+    # Select candidate modules for strict 1-to-1 per-dataset Set Cover optimization with Best-Fit representative ranking
+    log("Building exact Full-ES Containment modules with Best-Fit 1-to-1 per-dataset grouping...", 0.50)
     eligible_modules = []
-    fallback_modules = []
 
     for ct, glist in seen_combos.items():
         gidxs = {gkey_to_idx[gk] for gk in glist if gk in gkey_to_idx}
         if not gidxs:
             continue
         distinct_rois = {g_data[gi]['roi'] for gi in gidxs}
-        if len(distinct_rois) < min_g_recurrence and len(eligible_modules) > 0:
+        if len(distinct_rois) < eff_min_recurrence:
             continue
 
         mod_dict = dict(ct)
         hits = {}
+        fit_scores = {}
         hits_by_roi = defaultdict(list)
         for gi in gidxs:
             g = g_data[gi]
             orient, n_common, matched = match_es_g(mod_dict, g['signs'], g['prots'])
             if orient is not None:
                 hits[gi] = (orient, n_common, matched)
+                fit_scores[gi] = compute_es_g_fit(mod_dict, g)
                 hits_by_roi[g['roi']].append(gi)
 
-        if not hits_by_roi:
+        if len(hits_by_roi) < eff_min_recurrence:
             continue
 
-        # Pre-sort candidate Gs inside each dataset by highest variance weight (tie-break: lowest G_Num)
+        # Pre-sort candidate Gs inside each dataset strictly by Best-Fit to the ES:
+        # (1) highest overlap_ratio = |P_e| / |P_g| (exact Jaccard since P_e <= P_g)
+        # (2) highest tail energy alignment = sum_{p in P_e} |G_p|^2 / sum_{p in P_g} |G_p|^2
+        # (3) highest mean |G_p| loading strength on the ES markers
+        # (4) deterministic tie-breakers: higher variance weight, then lower G_Num
         roi_groups = []
         tot_var = 0.0
         for r_id, gi_list in hits_by_roi.items():
-            gi_list.sort(key=lambda gi: (-g_data[gi]['weight'], g_data[gi]['g_num']))
+            gi_list.sort(key=lambda gi: (
+                -round(fit_scores[gi][0], 6),
+                -round(fit_scores[gi][1], 6),
+                -round(fit_scores[gi][2], 6),
+                -g_data[gi]['weight'],
+                g_data[gi]['g_num']
+            ))
             roi_groups.append((r_id, gi_list))
             tot_var += g_data[gi_list[0]]['weight']
 
-        mod_entry = {
+        eligible_modules.append({
             'ct': ct,
             'mod': mod_dict,
             'len': len(mod_dict),
             'hits': hits,
+            'fit_scores': fit_scores,
             'roi_groups': roi_groups,
             'initial_count': len(roi_groups),
             'initial_var': tot_var
-        }
-        if len(roi_groups) >= min_g_recurrence:
-            eligible_modules.append(mod_entry)
-        elif not eligible_modules and len(fallback_modules) < 1000:
-            fallback_modules.append(mod_entry)
+        })
 
-    if not eligible_modules:
-        eligible_modules = fallback_modules
-
-    # 2. Evaluate Anchor Strategies (Strict Full-ES Containment + At Most 1 G-vector per Dataset/ROI per ES)
-    log(f"Evaluating Greedy Set Cover across {len(eligible_modules):,} exact recurring modules...", 0.55)
+    # 2. Evaluate Anchor Strategies (Strict Full-ES Containment + 1-to-1 Orthogonal Matching + Best-Fit Representative Selection)
+    log(f"Evaluating Greedy Set Cover across {len(eligible_modules):,} exact recurring modules (r >= {eff_min_recurrence})...", 0.55)
     def evaluate_strategy(name, seed_filter, scoring_func):
         t_strat = time.time()
         covered = set()
         selected = []
         g_assignment = {}
-        used_cts = set()
+        used_mids = set()
 
         def pick_one_per_roi(m, current_covered):
-            """Strict 1-to-1 per-dataset rule: each ES claims AT MOST ONE uncovered G-vector per dataset (highest weight)."""
+            """
+            Strict 1-to-1 per-dataset rule with Best-Fit Representative Selection:
+            - Same ES claims AT MOST ONE uncovered G-vector per dataset (orthogonal G-vectors cannot share one ES).
+            - Each G-vector can be claimed by AT MOST ONE ES globally (via `current_covered`).
+            - Representative is chosen DURING the algorithm as the highest Best-Fit uncovered G in that dataset.
+            """
             picked = []
             for _, gi_list in m['roi_groups']:
                 for gi in gi_list:
@@ -1190,27 +1587,31 @@ def run_user_pipeline(
                         break
             return picked
 
-        active_modules = list(eligible_modules)
+        n_mods = len(eligible_modules)
 
-        if seed_filter:
-            best_seed = None
+        # Optional seed iteration (e.g., Dominant Co-expression Seed)
+        if seed_filter and n_mods > 0:
+            best_seed_mid = None
             best_seed_new = []
-            best_seed_score = -1e9
-            for m in active_modules:
+            best_seed_rank = (-1e18, -1.0, -1)
+            for mid, m in enumerate(eligible_modules):
                 if not seed_filter(m):
                     continue
                 ng = pick_one_per_roi(m, covered)
-                if len(ng) < min_g_recurrence:
+                if len(ng) < eff_min_recurrence:
                     continue
                 sc = scoring_func(m, ng)
-                if sc > best_seed_score:
-                    best_seed_score = sc
-                    best_seed = m
+                mean_fit = sum(m['fit_scores'][gi][0] for gi in ng) / len(ng)
+                rk = (round(sc, 9), round(mean_fit, 6), m['len'])
+                if rk > best_seed_rank:
+                    best_seed_rank = rk
+                    best_seed_mid = mid
                     best_seed_new = ng
-            if best_seed is not None:
+            if best_seed_mid is not None:
+                best_seed = eligible_modules[best_seed_mid]
                 best_new_set = set(best_seed_new)
                 covered.update(best_new_set)
-                used_cts.add(best_seed['ct'])
+                used_mids.add(best_seed_mid)
                 lbl = f"ES_{len(selected)+1}"
                 for gi in best_new_set:
                     g_assignment[gi] = (lbl, best_seed['hits'][gi])
@@ -1219,35 +1620,46 @@ def run_user_pipeline(
                     'mod': best_seed['mod'],
                     'new_g': best_new_set,
                     'len': best_seed['len'],
-                    'var_gain': sum(g_data[gi]['weight'] for gi in best_new_set)
+                    'var_gain': sum(g_data[gi]['weight'] for gi in best_new_set),
+                    'mean_fit_pct': round(sum(best_seed['fit_scores'][gi][0] for gi in best_new_set) / len(best_new_set) * 100.0, 1)
                 })
 
-        while len(covered) < total_g and active_modules:
-            best_mod = None
-            best_new = []
-            best_score = -1e9
-            next_active = []
+        # Exact Incremental Dirty-Set Max-Heap:
+        # Mathematically identical to full O(K*M) greedy scan (even under non-monotonic Best-Fit weights),
+        # because a module's picked set changes ONLY when one of its currently-picked G-vectors is covered.
+        heap = []
+        version = [0] * n_mods
+        cur_ng = [None] * n_mods
+        g_watchers = defaultdict(list)
 
-            for m in active_modules:
-                if m['ct'] in used_cts:
-                    continue
-                new_g = pick_one_per_roi(m, covered)
-                if len(new_g) < min_g_recurrence:
-                    continue  # Permanently pruned: uncovered distinct datasets can only decrease
-                next_active.append(m)
-                score = scoring_func(m, new_g)
-                if score > best_score:
-                    best_score = score
-                    best_new = new_g
-                    best_mod = m
+        for mid, m in enumerate(eligible_modules):
+            if mid in used_mids:
+                continue
+            ng = pick_one_per_roi(m, covered)
+            if len(ng) < eff_min_recurrence:
+                continue
+            cur_ng[mid] = ng
+            sc = scoring_func(m, ng)
+            mean_fit = sum(m['fit_scores'][gi][0] for gi in ng) / len(ng)
+            heap.append((-round(sc, 9), -round(mean_fit, 6), -m['len'], mid, 0))
+            for gi in ng:
+                g_watchers[gi].append(mid)
 
-            active_modules = next_active
-            if not best_mod or len(best_new) < min_g_recurrence:
-                break
+        heapq.heapify(heap)
 
+        # Stop immediately when no remaining ES recurs in >= eff_min_recurrence distinct datasets (no forced 100% fill)
+        while heap and len(covered) < total_g:
+            neg_sc, neg_fit, neg_len, mid, ver = heapq.heappop(heap)
+            if ver != version[mid] or mid in used_mids:
+                continue
+            best_new = cur_ng[mid]
+            if not best_new or len(best_new) < eff_min_recurrence:
+                continue
+
+            best_mod = eligible_modules[mid]
             best_new_set = set(best_new)
             covered.update(best_new_set)
-            used_cts.add(best_mod['ct'])
+            used_mids.add(mid)
             lbl = f"ES_{len(selected)+1}"
             for gi in best_new_set:
                 g_assignment[gi] = (lbl, best_mod['hits'][gi])
@@ -1256,51 +1668,83 @@ def run_user_pipeline(
                 'mod': best_mod['mod'],
                 'new_g': best_new_set,
                 'len': best_mod['len'],
-                'var_gain': sum(g_data[gi]['weight'] for gi in best_new_set)
+                'var_gain': sum(g_data[gi]['weight'] for gi in best_new_set),
+                'mean_fit_pct': round(sum(best_mod['fit_scores'][gi][0] for gi in best_new_set) / len(best_new_set) * 100.0, 1)
             })
 
-        # Compute R2 per dataset
+            # Recompute ONLY modules whose currently-picked representative G-vector was just covered
+            dirty = set()
+            for gi in best_new_set:
+                watchers = g_watchers.pop(gi, None)
+                if watchers:
+                    dirty.update(watchers)
+
+            for d_mid in dirty:
+                if d_mid in used_mids:
+                    continue
+                old_ng = cur_ng[d_mid]
+                version[d_mid] += 1
+                dm = eligible_modules[d_mid]
+                ng = pick_one_per_roi(dm, covered)
+                if len(ng) < eff_min_recurrence:
+                    cur_ng[d_mid] = None
+                    continue
+                cur_ng[d_mid] = ng
+                sc = scoring_func(dm, ng)
+                mean_fit = sum(dm['fit_scores'][gi][0] for gi in ng) / len(ng)
+                heapq.heappush(heap, (-round(sc, 9), -round(mean_fit, 6), -dm['len'], d_mid, version[d_mid]))
+                old_set = set(old_ng) if old_ng else set()
+                for gi in ng:
+                    if gi not in old_set:
+                        g_watchers[gi].append(d_mid)
+
+        # Compute Coverage, Variance, and R² STRICTLY on the identified representative G-vectors
         roi_g_assigned = defaultdict(set)
         for gi in covered:
             g = g_data[gi]
             roi_g_assigned[g['roi']].add(g['g_num'])
 
         r2_diffs, r2_opts, r2_fulls = [], [], []
+        r2_per_sample = {}
         for r_id, rdata in roi_info.items():
+            sel_nums = sorted(roi_g_assigned.get(r_id, set()))
             if rdata['G_all'] is not None and rdata['L_all'] is not None and rdata['X_log'] is not None:
                 X_log = rdata['X_log']
                 G_all = rdata['G_all']
                 L_all = rdata['L_all']
                 r2_f = rdata['r2_full']
-                sel_nums = sorted(roi_g_assigned.get(r_id, set()))
                 sel_cols = [0] + sel_nums
                 r2_o = compute_r2_vectorized(X_log, G_all[:, sel_cols], L_all[:, sel_cols])
+                delta = r2_f - r2_o
                 r2_fulls.append(r2_f)
                 r2_opts.append(r2_o)
-                r2_diffs.append(r2_f - r2_o)
+                r2_diffs.append(delta)
+                r2_per_sample[r_id] = (r2_f, r2_o, delta, sel_nums)
             else:
-                r2_fulls.append(1.0)
-                r2_opts.append(1.0)
-                r2_diffs.append(0.0)
+                r2_per_sample[r_id] = (None, None, None, sel_nums)
 
         tot_var = sum(g_data[gi]['weight'] for gi in covered)
+        ds_covered = sum(1 for r_id in roi_info if roi_g_assigned.get(r_id))
+        has_r2 = len(r2_diffs) > 0
 
         return {
             'Anchor_Strategy': name,
             'ES_Count': len(selected),
             'Covered_Gs': len(covered),
-            'Coverage_%': round(len(covered) / total_g * 100, 2) if total_g > 0 else 0,
-            'Variance_%': round(tot_var / total_rois * 100, 2) if total_rois > 0 else 0,
-            'Mean_R2_full': round(float(np.mean(r2_fulls)), 4) if r2_fulls else 1.0,
-            'Mean_R2_opt': round(float(np.mean(r2_opts)), 4) if r2_opts else 1.0,
-            'Mean_Delta_R2': round(float(np.mean(r2_diffs)), 4) if r2_diffs else 0.0,
-            'Excellent_%': round(float(np.mean(np.array(r2_diffs) < 0.05) * 100), 1) if r2_diffs else 100.0,
-            'Acceptable_%': round(float(np.mean((np.array(r2_diffs) >= 0.05) & (np.array(r2_diffs) <= 0.15)) * 100), 1) if r2_diffs else 0.0,
-            'Alert_%': round(float(np.mean(np.array(r2_diffs) > 0.15) * 100), 1) if r2_diffs else 0.0,
+            'Datasets_Covered': ds_covered,
+            'Datasets_Covered_%': round(ds_covered / total_rois * 100, 2) if total_rois > 0 else 0.0,
+            'Coverage_%': round(len(covered) / total_g * 100, 2) if total_g > 0 else 0.0,
+            'Variance_%': round(tot_var / total_available_var * 100, 2) if total_available_var > 0 else 0.0,
+            'Mean_R2_full': round(float(np.mean(r2_fulls)), 4) if has_r2 else None,
+            'Mean_R2_opt': round(float(np.mean(r2_opts)), 4) if has_r2 else None,
+            'Mean_Delta_R2': round(float(np.mean(r2_diffs)), 4) if has_r2 else None,
+            'Excellent_%': round(float(np.mean(np.array(r2_diffs) < 0.05) * 100), 1) if has_r2 else None,
+            'Acceptable_%': round(float(np.mean((np.array(r2_diffs) >= 0.05) & (np.array(r2_diffs) <= 0.15)) * 100), 1) if has_r2 else None,
+            'Alert_%': round(float(np.mean(np.array(r2_diffs) > 0.15) * 100), 1) if has_r2 else None,
             'Exec_Time_s': round(time.time() - t_strat, 2),
             'selected': selected,
             'g_assignment': g_assignment,
-            'r2_per_sample': {r_id: (r2_fulls[i], r2_opts[i], r2_diffs[i], sorted(roi_g_assigned.get(r_id, set()))) for i, r_id in enumerate(roi_info.keys())}
+            'r2_per_sample': r2_per_sample
         }
 
     strategies_eval = []
@@ -1343,18 +1787,27 @@ def run_user_pipeline(
 
     target_strat = hybrid_res
 
+    def _na(val, suffix=""):
+        if val is None:
+            return "N/A"
+        return f"{val}{suffix}" if suffix else val
+
     # Export streamlined Anchor_Strategies_Comparison.xlsx (Only Overview sheet, no duplicate Strat_5)
     anchor_xlsx_path = os.path.join(output_dir, "Anchor_Strategies_Comparison.xlsx")
     wb_anc = openpyxl.Workbook()
     ws_ov = wb_anc.active
     ws_ov.title = "Anchor_Strategies_Overview"
-    headers_ov = ['Anchor_Strategy', 'ES_Count', 'Covered_Gs', 'Coverage_%', 'Variance_%', 'Mean_R2_full', 'Mean_R2_opt', 'Mean_Delta_R2', 'Excellent_%', 'Acceptable_%', 'Alert_%', 'Exec_Time_s']
+    headers_ov = [
+        'Anchor_Strategy', 'ES_Count', 'Datasets_Covered', 'Covered_Gs', 'Coverage_%',
+        'Variance_%', 'Mean_R2_full', 'Mean_R2_opt', 'Mean_Delta_R2',
+        'Excellent_%', 'Acceptable_%', 'Alert_%', 'Exec_Time_s'
+    ]
     ws_ov.append(headers_ov)
     for s in strategies_eval:
         ws_ov.append([
-            s['Anchor_Strategy'], s['ES_Count'], s['Covered_Gs'], s['Coverage_%'],
-            s['Variance_%'], s['Mean_R2_full'], s['Mean_R2_opt'], s['Mean_Delta_R2'],
-            s['Excellent_%'], s['Acceptable_%'], s['Alert_%'], s['Exec_Time_s']
+            s['Anchor_Strategy'], s['ES_Count'], s['Datasets_Covered'], s['Covered_Gs'], s['Coverage_%'],
+            s['Variance_%'], _na(s['Mean_R2_full']), _na(s['Mean_R2_opt']), _na(s['Mean_Delta_R2']),
+            _na(s['Excellent_%']), _na(s['Acceptable_%']), _na(s['Alert_%']), s['Exec_Time_s']
         ])
     wb_anc.save(anchor_xlsx_path)
     log("Generated deliverable: Anchor_Strategies_Comparison.xlsx", 0.70)
@@ -1365,7 +1818,7 @@ def run_user_pipeline(
         'Rank', 'ES_Label', 'Sequence_Length', 'New_G_Covered',
         'Direct_Matches_(+)', 'Inverse_Matches_(-)', 'Cumulative_G_Covered',
         'Coverage_%', 'New_Variance_Weight', 'Cumulative_Variance_%',
-        'Datasets_Covered_Count', 'Exact_Sign_Sequence'
+        'Datasets_Covered_Count', 'Mean_Fit_%', 'Exact_Sign_Sequence'
     ]
 
     wb = openpyxl.Workbook()
@@ -1373,26 +1826,28 @@ def run_user_pipeline(
     ws_sum = wb.active
     ws_sum.title = 'Summary'
     ws_sum.append(['SURPRISAL ANALYSIS (SA) – MINIMAL EXACT SIGN SIGNATURES (ES) REPORT'])
-    ws_sum.append(['Multi-Dataset G-Vector Set Cover, Conflict-Free Allocation & R2 Reconstruction Fidelity'])
+    ws_sum.append(['Automatic Geometric Elbow Tails, Strict 1-to-1 Best-Fit Allocation & Representative-Only Metrics'])
     ws_sum.append([])
     ws_sum.append(['Metric', 'Value'])
     ws_sum.append(['Optimization Strategy Applied', target_strat['Anchor_Strategy']])
     ws_sum.append(['Mining Mode', resolved_mining_mode])
+    ws_sum.append(['Tail Detection Algorithm', f"Automatic Geometric Elbow ({min_tail_pct}%–{max_tail_pct}%)"])
+    ws_sum.append(['Representative Selection Rule', 'Best-Fit to ES during algorithm (Overlap -> Energy -> Magnitude), 1:1 per dataset'])
     ws_sum.append(['Min / Max Sequence Length', f"{min_es_length} – {max_es_length}"])
-    ws_sum.append(['Cutoff Loading (|G|)', threshold])
-    ws_sum.append(['Min G Recurrence', min_g_recurrence])
+    ws_sum.append(['Min Distinct Dataset Recurrence', eff_min_recurrence])
     ws_sum.append(['Total Datasets Analyzed', total_rois])
+    ws_sum.append(['Datasets Covered (>= 1 ES)', f"{target_strat['Datasets_Covered']} / {total_rois} ({target_strat['Datasets_Covered_%']}%)"])
     ws_sum.append(['Total G-Vectors Across Datasets', total_g])
     ws_sum.append(['Total Unique Genes / Proteins', len(all_features)])
     ws_sum.append(['Genes / Proteins Shared Across All Datasets', len(shared_all_features)])
     ws_sum.append(['Minimal ES Signatures Selected', target_strat['ES_Count']])
-    ws_sum.append(['Total G-Vectors Covered', target_strat['Covered_Gs']])
-    ws_sum.append(['G-Vector Coverage %', f"{target_strat['Coverage_%']}%"])
-    ws_sum.append(['Total Variance Explained %', f"{target_strat['Variance_%']}%"])
-    ws_sum.append(['Mean R2 Full Reconstruction', target_strat['Mean_R2_full']])
-    ws_sum.append(['Mean R2 Optimal Reconstruction', target_strat['Mean_R2_opt']])
-    ws_sum.append(['Mean Delta R2 Compression Loss', target_strat['Mean_Delta_R2']])
-    ws_sum.append(['High Fidelity Datasets (<0.05 Delta R2)', f"{target_strat['Excellent_%']}%"])
+    ws_sum.append(['Representative G-Vectors Covered', target_strat['Covered_Gs']])
+    ws_sum.append(['Representative G-Vector Coverage %', f"{target_strat['Coverage_%']}%"])
+    ws_sum.append(['Representative Variance Explained %', f"{target_strat['Variance_%']}%"])
+    ws_sum.append(['Mean R2 Full Reconstruction', _na(target_strat['Mean_R2_full'])])
+    ws_sum.append(['Mean R2 Optimal Reconstruction (Representatives Only)', _na(target_strat['Mean_R2_opt'])])
+    ws_sum.append(['Mean Delta R2 Compression Loss', _na(target_strat['Mean_Delta_R2'])])
+    ws_sum.append(['High Fidelity Datasets (<0.05 Delta R2)', _na(target_strat['Excellent_%'], '%')])
 
     # Sheet 2: Optimal_ES_SetCover
     ws_opt = wb.create_sheet(title='Optimal_ES_SetCover')
@@ -1407,31 +1862,30 @@ def run_user_pipeline(
         ds_cnt = len(set(g_data[gi]['roi'] for gi in es['new_g']))
         ws_opt.append([
             rk, es['lbl'], es['len'], len(es['new_g']), d_cnt, i_cnt,
-            cum_g_local, round(cum_g_local / total_g * 100, 2) if total_g > 0 else 0,
-            round(es['var_gain'], 4), round(cum_var_local / total_rois * 100, 2) if total_rois > 0 else 0,
-            ds_cnt, tuple_to_str(es['mod'])
+            cum_g_local, round(cum_g_local / total_g * 100, 2) if total_g > 0 else 0.0,
+            round(es['var_gain'], 4), round(cum_var_local / total_available_var * 100, 2) if total_available_var > 0 else 0.0,
+            ds_cnt, es['mean_fit_pct'], tuple_to_str(es['mod'])
         ])
 
-    # Sheet 3: ES_Conflict_Free_Matrix
+    # Sheet 3: ES_Conflict_Free_Matrix (Direct reflection of algorithm's 1-to-1 Best-Fit assignments)
     ws_mat = wb.create_sheet(title='ES_Conflict_Free_Matrix')
     mat_cols = ['Dataset', 'Cells_or_Observations', 'Total_G'] + [es['lbl'] for es in target_strat['selected']]
     ws_mat.append(mat_cols)
     for r_id, s in roi_info.items():
         row = [r_id, s['n_cells'], len([g for g in g_data if g['roi'] == r_id])]
-        used_g = set()
         for es in target_strat['selected']:
-            cands = [gi for gi in es['new_g'] if g_data[gi]['roi'] == r_id and g_data[gi]['g_num'] not in used_g]
+            cands = [gi for gi in es['new_g'] if g_data[gi]['roi'] == r_id]
+            assert len(cands) <= 1, f"Invariant violation: ES {es['lbl']} assigned to >1 G in {r_id}"
             if cands:
-                best_gi = max(cands, key=lambda gi: g_data[gi]['weight'])
-                g_item = g_data[best_gi]
-                orient = target_strat['g_assignment'][best_gi][1][0]
+                rep_gi = cands[0]
+                g_item = g_data[rep_gi]
+                orient = target_strat['g_assignment'][rep_gi][1][0]
                 row.append(f"G{g_item['g_num']}({orient})")
-                used_g.add(g_item['g_num'])
             else:
                 row.append("")
         ws_mat.append(row)
 
-    # Sheet 4: Per_Dataset_Coverage_and_R2 (Merged from Best_Combination_Details + Per_ROI_Coverage + R2_Comparison_Per_ROI)
+    # Sheet 4: Per_Dataset_Coverage_and_R2 (Strictly computed on identified representative G-vectors)
     ws_ds = wb.create_sheet(title='Per_Dataset_Coverage_and_R2')
     ws_ds.append([
         'Dataset', 'Cells_or_Observations', 'Total_G', 'Covered_G', 'Coverage_%',
@@ -1443,6 +1897,7 @@ def run_user_pipeline(
         sample_gs = [g for g in g_data if g['roi'] == r_id]
         cov_gs = [g for g in sample_gs if g['g_idx'] in target_strat['g_assignment']]
         var_cap = sum(g['weight'] for g in cov_gs)
+        sample_tot_var = sum(g['weight'] for g in sample_gs)
         assigned_es = sorted(set(target_strat['g_assignment'][g['g_idx']][0] for g in cov_gs), key=lambda x: int(x.split('_')[1]) if '_' in x and x.split('_')[1].isdigit() else x)
         assignments_str = []
         for g in sorted(cov_gs, key=lambda x: x['g_num']):
@@ -1451,15 +1906,25 @@ def run_user_pipeline(
             pct = (hit[1] / g['count'] * 100) if g['count'] > 0 else 0
             assignments_str.append(f"G{g['g_num']}->{lbl}({orient})[{pct:.0f}%]")
 
-        r2_f, r2_o, delta, _ = target_strat['r2_per_sample'].get(r_id, (1.0, 1.0, 0.0, []))
-        interp = 'High Fidelity (<0.05 loss)' if delta < 0.05 else ('Acceptable (0.05-0.15)' if delta <= 0.15 else 'Noticeable Loss (>0.15)')
+        r2_f, r2_o, delta, _ = target_strat['r2_per_sample'].get(r_id, (None, None, None, []))
+        if delta is not None:
+            r2_f_val = round(r2_f, 4)
+            r2_o_val = round(r2_o, 4)
+            delta_val = round(delta, 4)
+            interp = 'High Fidelity (<0.05 loss)' if delta < 0.05 else ('Acceptable (0.05-0.15)' if delta <= 0.15 else 'Noticeable Loss (>0.15)')
+        else:
+            r2_f_val = 'N/A'
+            r2_o_val = 'N/A'
+            delta_val = 'N/A'
+            interp = 'N/A (No L-Matrix)'
+
         cov_pct_ds = round(len(cov_gs) / len(sample_gs) * 100, 2) if sample_gs else 0.0
-        var_pct_ds = round(var_cap * 100, 2)
+        var_pct_ds = round(var_cap / sample_tot_var * 100, 2) if sample_tot_var > 0 else 0.0
 
         ws_ds.append([
             r_id, s['n_cells'], len(sample_gs), len(cov_gs),
             cov_pct_ds, var_pct_ds,
-            round(r2_f, 4), round(r2_o, 4), round(delta, 4),
+            r2_f_val, r2_o_val, delta_val,
             interp, "; ".join(assigned_es), ", ".join(assignments_str)
         ])
         dataset_preview_rows.append({
@@ -1468,9 +1933,9 @@ def run_user_pipeline(
             'Covered_G': len(cov_gs),
             'Coverage_%': f"{cov_pct_ds:.1f}%",
             'Variance_%': f"{var_pct_ds:.1f}%",
-            'R2_Full': round(r2_f, 4),
-            'R2_Optimal': round(r2_o, 4),
-            'Delta_R2': round(delta, 4),
+            'R2_Full': r2_f_val,
+            'R2_Optimal': r2_o_val,
+            'Delta_R2': delta_val,
             'Fidelity_Tier': interp,
             'Assigned_ES': "; ".join(assigned_es)
         })
@@ -1518,8 +1983,9 @@ def run_user_pipeline(
             'Direct (+)': d_cnt,
             'Inverse (-)': i_cnt,
             'Cumulative_Gs': cum_g,
-            'Coverage_%': f"{(cum_g / total_g * 100.0):.1f}%",
-            'Variance_%': f"{(cum_var / total_rois * 100.0):.1f}%",
+            'Coverage_%': f"{(cum_g / total_g * 100.0):.1f}%" if total_g > 0 else "0.0%",
+            'Variance_%': f"{(cum_var / total_available_var * 100.0):.1f}%" if total_available_var > 0 else "0.0%",
+            'Mean_Fit_%': f"{es['mean_fit_pct']:.1f}%",
             'Exact_Sign_Sequence': tuple_to_str(es['mod'], max_items=25)
         })
     df_es = pd.DataFrame(es_preview_rows)
@@ -1527,16 +1993,14 @@ def run_user_pipeline(
     mat_rows = []
     for r_id, s in roi_info.items():
         row_dict = {'Dataset': r_id, 'Total_G': len([g for g in g_data if g['roi'] == r_id])}
-        used_g = set()
         for es in target_strat['selected']:
             lbl = es['lbl']
-            cands = [gi for gi in es['new_g'] if g_data[gi]['roi'] == r_id and g_data[gi]['g_num'] not in used_g]
+            cands = [gi for gi in es['new_g'] if g_data[gi]['roi'] == r_id]
             if cands:
-                best_gi = max(cands, key=lambda gi: g_data[gi]['weight'])
-                g_item = g_data[best_gi]
-                orient = target_strat['g_assignment'][best_gi][1][0]
+                rep_gi = cands[0]
+                g_item = g_data[rep_gi]
+                orient = target_strat['g_assignment'][rep_gi][1][0]
                 row_dict[lbl] = f"G{g_item['g_num']}({orient})"
-                used_g.add(g_item['g_num'])
             else:
                 row_dict[lbl] = ""
         mat_rows.append(row_dict)
@@ -1549,26 +2013,32 @@ def run_user_pipeline(
         anc_rows.append({
             'Anchor_Strategy': s['Anchor_Strategy'],
             'ES_Count': s['ES_Count'],
+            'Datasets_Covered': f"{s['Datasets_Covered']}/{total_rois}",
             'Covered_Gs': f"{s['Covered_Gs']}/{total_g}",
             'Coverage_%': f"{s['Coverage_%']}%",
             'Variance_%': f"{s['Variance_%']}%",
-            'Mean_R2_opt': s['Mean_R2_opt'],
-            'Mean_Delta_R2': s['Mean_Delta_R2'],
-            'High_Fidelity_%': f"{s['Excellent_%']}%"
+            'Mean_R2_opt': _na(s['Mean_R2_opt']),
+            'Mean_Delta_R2': _na(s['Mean_Delta_R2']),
+            'High_Fidelity_%': _na(s['Excellent_%'], '%')
         })
     df_anc = pd.DataFrame(anc_rows)
 
     duration_sec = round(time.time() - t0, 2)
     summary = {
         'total_samples': total_rois,
+        'datasets_covered': target_strat['Datasets_Covered'],
+        'datasets_covered_pct': target_strat['Datasets_Covered_%'],
         'total_g': total_g,
         'total_unique_features': len(all_features),
         'shared_all_datasets': len(shared_all_features),
         'mining_mode': resolved_mining_mode,
+        'min_tail_pct': min_tail_pct,
+        'max_tail_pct': max_tail_pct,
         'es_count': target_strat['ES_Count'],
         'g_covered': target_strat['Covered_Gs'],
         'coverage_pct': target_strat['Coverage_%'],
         'variance_explained_pct': target_strat['Variance_%'],
+        'avg_r2_full': target_strat['Mean_R2_full'],
         'avg_r2_optimal': target_strat['Mean_R2_opt'],
         'avg_delta_r2': target_strat['Mean_Delta_R2'],
         'high_fidelity_pct': target_strat['Excellent_%'],
@@ -1587,7 +2057,9 @@ def run_user_pipeline(
             'min_es_length': min_es_length,
             'max_es_length': max_es_length,
             'threshold': threshold,
-            'min_g_recurrence': min_g_recurrence
+            'min_tail_pct': min_tail_pct,
+            'max_tail_pct': max_tail_pct,
+            'min_g_recurrence': eff_min_recurrence
         },
         df_es=df_es,
         df_mat=df_mat,
