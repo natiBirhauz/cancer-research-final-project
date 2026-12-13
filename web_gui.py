@@ -26,6 +26,12 @@ import html
 import gradio as gr
 import pandas as pd
 
+try:
+    import spaces
+    _hf_gpu_decorator = spaces.GPU(duration=120) if os.environ.get("SPACE_ID") else (lambda fn: fn)
+except Exception:
+    _hf_gpu_decorator = lambda fn: fn
+
 from pipeline_engine import (
     inspect_user_data,
     run_user_pipeline,
@@ -798,6 +804,7 @@ def format_summary_cards_html(summary, min_len, max_len, min_tail_pct=0.5, max_t
     """
 
 
+@_hf_gpu_decorator
 def execute_pipeline_job(
     uploaded_files,
     min_len,
