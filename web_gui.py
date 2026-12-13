@@ -731,7 +731,7 @@ def format_summary_cards_html(summary, min_len, max_len, min_tail_pct=0.5, max_t
                     <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{summary['coverage_pct']}%</div>
                 </div>
                 <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
-                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">שונות מוסברת (מייצגים) {info_icon("אחוז השונות/האנרגיה המשוקללת המחושבת אך ורק על הווקטורים המייצגים שהוקצו ע\"י האלגוריתם.")}</div>
+                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">שונות מוסברת (מייצגים) {info_icon("אחוז השונות/האנרגיה המשוקללת המחושבת אך ורק על הווקטורים המייצגים שהוקצו על ידי האלגוריתם.")}</div>
                     <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{summary['variance_explained_pct']}%</div>
                 </div>
                 <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
