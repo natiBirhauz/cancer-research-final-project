@@ -1,3 +1,14 @@
+---
+title: SA Minimal ES Discovery Platform
+emoji: 🧬
+colorFrom: blue
+colorTo: indigo
+sdk: gradio
+sdk_version: 6.19.0
+app_file: app.py
+pinned: false
+---
+
 # Surprisal Analysis (SA) – Minimal Exact Sign Signatures (ES) Discovery Platform
 
 A general computational framework and interactive Web GUI for analyzing any collection of datasets decomposed via **Surprisal Analysis (SA)** that share common proteins or genes (proteomics, transcriptomics/RNA-seq, single-cell or bulk cohorts).
