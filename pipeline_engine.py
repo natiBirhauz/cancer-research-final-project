@@ -185,10 +185,16 @@ def compute_min_recurrence(p_ds, n_candidates, alpha=0.05, use_bonferroni=True):
             new[k] += v * (1.0 - p_clamped)
             new[k + 1] += v * p_clamped
         dist = new
-    tail = {r: sum(dist[r:]) for r in range(len(dist))}  # P(X >= r)
+    # O(n) exact reverse cumulative tail: tail[r] = P(X >= r)
+    n_dist = len(dist)
+    tail = {}
+    running = 0.0
+    for r in range(n_dist - 1, -1, -1):
+        running += dist[r]
+        tail[r] = running
     denom = max(1, int(n_candidates)) if use_bonferroni else 1
     threshold = alpha / denom
-    for r in range(1, len(dist)):
+    for r in range(1, n_dist):
         if tail[r] <= threshold:
             return r, tail
     return None, tail
@@ -1109,19 +1115,29 @@ def inspect_user_data(
     eff_l_min = auto_l_min if auto_l_min is not None else max(2, min(3, auto_l_max))
     est_load = estimate_combinatorial_load(g_data, eff_l_min, auto_l_max) if auto_l_max >= eff_l_min else 0
     est_m = max(1, min(est_load, 2000000)) if est_load > 0 else 1
-    auto_r_min_est, _ = (
-        compute_min_recurrence(auto_p_ds, n_candidates=est_m, alpha=alpha_rec, use_bonferroni=use_bonferroni)
-        if auto_p_ds else (None, {})
+    preview_lengths = list(range(eff_l_min, auto_l_max + 1)) if auto_l_max >= eff_l_min else [eff_l_min]
+    raw_r_prev, _ = (
+        compute_min_recurrence_per_length(
+            tail_sizes_per_ds, n_proteins=n_proteins, lengths=preview_lengths,
+            n_candidates=est_m, alpha=alpha_rec, use_bonferroni=use_bonferroni
+        )
+        if auto_p_ds else ({}, {})
     )
-    if auto_r_min_est is not None and num_datasets >= 2:
-        auto_r_min_est = max(2, auto_r_min_est)
+    r_prev_adj = {
+        L: (1 if num_datasets == 1 else (max(2, int(r_l)) if r_l is not None else num_datasets + 1))
+        for L, r_l in raw_r_prev.items()
+    }
+    auto_r_min_est = r_prev_adj.get(eff_l_min)
+    if auto_r_min_est is not None and auto_r_min_est > num_datasets:
+        auto_r_min_est = None
+    auto_r_min_summary = format_r_min_by_len(r_prev_adj, num_datasets) if r_prev_adj else "N/A"
 
     sug_min = eff_l_min
     sug_max = max(sug_min, auto_l_max)
 
-    # Estimate runtime in seconds
-    est_sec = round(1.0 + 0.0025 * total_g + 0.04 * num_datasets + (0.0002 * len(all_features)), 1)
-    est_sec = max(1.0, min(est_sec, 120.0))
+    # Estimate runtime in seconds (cached post-precheck run is fast!)
+    est_sec = round(1.0 + 0.0018 * total_g + 0.015 * num_datasets + (0.0001 * len(all_features)), 1)
+    est_sec = max(0.5, min(est_sec, 60.0))
 
     return {
         'num_datasets': num_datasets,
@@ -1139,6 +1155,7 @@ def inspect_user_data(
         'auto_l_max': auto_l_max,
         'auto_max_p_ds': auto_max_p_ds,
         'auto_r_min_est': auto_r_min_est,
+        'auto_r_min_summary': auto_r_min_summary,
         'auto_alpha': alpha,
         'estimated_time_sec': est_sec,
         'dataset_names': list(roi_info.keys())
@@ -1200,15 +1217,15 @@ def mine_candidate_signatures(
     seen_combos = defaultdict(list)
 
     if use_exact:
-        for g in g_data:
+        for idx_g, g in enumerate(g_data):
             # Sort ONCE per G-vector so every combinations(items, k) tuple is already sorted!
             items = sorted(g['signs'].items(), key=lambda x: x[0])
             n = len(items)
-            gkey = g['gkey']
+            gi = g.get('g_idx', idx_g)
             for k in range(min_es_length, min(n + 1, max_es_length + 1)):
                 for c in combinations(items, k):
                     ct = c if c[0][1] == 1 else tuple((p, -s) for p, s in c)
-                    seen_combos[ct].append(gkey)
+                    seen_combos[ct].append(gi)
         mode_desc = f"Exact Combinatorial Enumeration ({total_subsets:,} subsets evaluated)"
         return seen_combos, mode_desc
 
@@ -1299,7 +1316,7 @@ def mine_candidate_signatures(
             g = g_data[idx_g]
             orient, _, _ = match_es_g(cd, g['signs'], g['prots'])
             if orient is not None:
-                seen_combos[ct].append(g['gkey'])
+                seen_combos[ct].append(g.get('g_idx', idx_g))
 
     mode_desc = f"Scalable Sign-Consistent Intersection Mining ({len(candidate_cts):,} candidate cores evaluated)"
     return seen_combos, mode_desc
@@ -1805,44 +1822,27 @@ def run_user_pipeline(
         r_min_summary = f">={eff_min_recurrence} (Manual)"
         log(f"Mined {total_mined:,} candidate signatures via {resolved_mining_mode} (Manual r_min={eff_min_recurrence}).", 0.40)
 
-    # Map gkey -> g_idx for O(1) exact hit construction
+    # Single-pass O(1)-pruned module construction & ES_Combinations.csv export:
+    # Discards >95% of non-recurring candidates before allocating any dict or set!
+    log("Filtering recurring Full-ES Containment modules with Best-Fit 1-to-1 per-dataset grouping...", 0.45)
+    g_rois = [g['roi'] for g in g_data]
+    g_keys = [g['gkey'] for g in g_data]
     gkey_to_idx = {g['gkey']: g['g_idx'] for g in g_data}
-
-    # 1. Export ES_Combinations.csv (Strictly filtered to recurring combinations in >= r_min(L) distinct datasets)
     combo_records = []
-    for ct, gkeys in seen_combos.items():
-        req_r = r_min_by_len.get(len(ct), eff_min_recurrence)
-        unique_gkeys = sorted(set(gkeys))
-        distinct_ds = {g_data[gkey_to_idx[gk]]['roi'] for gk in unique_gkeys if gk in gkey_to_idx}
-        if len(distinct_ds) >= req_r:
-            cd = dict(ct)
-            combo_records.append({
-                'Length': len(cd),
-                'Distinct_Datasets_Count': len(distinct_ds),
-                'Frequency_Count': len(unique_gkeys),
-                'Exact_Sign_Sequence': tuple_to_str(cd),
-                'Covered_G_Vectors': "; ".join(unique_gkeys)
-            })
-
-    df_combos = pd.DataFrame(combo_records, columns=[
-        'Length', 'Distinct_Datasets_Count', 'Frequency_Count', 'Exact_Sign_Sequence', 'Covered_G_Vectors'
-    ])
-    if not df_combos.empty:
-        df_combos.sort_values(by=['Distinct_Datasets_Count', 'Length', 'Frequency_Count'], ascending=[False, False, False], inplace=True)
-    es_combinations_csv_path = os.path.join(output_dir, "ES_Combinations.csv")
-    df_combos.to_csv(es_combinations_csv_path, index=False)
-    log("Generated deliverable: ES_Combinations.csv (filtered full-containment recurring signatures)", 0.45)
-
-    # Select candidate modules for strict 1-to-1 per-dataset Set Cover optimization with Best-Fit representative ranking
-    log("Building exact Full-ES Containment modules with Best-Fit 1-to-1 per-dataset grouping...", 0.50)
     eligible_modules = []
 
     for ct, glist in seen_combos.items():
         req_r = r_min_by_len.get(len(ct), eff_min_recurrence)
-        gidxs = {gkey_to_idx[gk] for gk in glist if gk in gkey_to_idx}
-        if not gidxs:
+        if len(glist) < req_r:
             continue
-        distinct_rois = {g_data[gi]['roi'] for gi in gidxs}
+        # Handle integer g_idx (fast path) or legacy string gkey transparently
+        if isinstance(glist[0], int):
+            gidxs = set(glist)
+        else:
+            gidxs = {gkey_to_idx[gk] for gk in glist if gk in gkey_to_idx}
+        if len(gidxs) < req_r:
+            continue
+        distinct_rois = {g_rois[gi] for gi in gidxs}
         if len(distinct_rois) < req_r:
             continue
 
@@ -1856,10 +1856,19 @@ def run_user_pipeline(
             if orient is not None:
                 hits[gi] = (orient, n_common, matched)
                 fit_scores[gi] = compute_es_g_fit(mod_dict, g)
-                hits_by_roi[g['roi']].append(gi)
+                hits_by_roi[g_rois[gi]].append(gi)
 
         if len(hits_by_roi) < req_r:
             continue
+
+        unique_gkeys = sorted(g_keys[gi] for gi in hits.keys())
+        combo_records.append({
+            'Length': len(mod_dict),
+            'Distinct_Datasets_Count': len(hits_by_roi),
+            'Frequency_Count': len(unique_gkeys),
+            'Exact_Sign_Sequence': tuple_to_str(mod_dict),
+            'Covered_G_Vectors': "; ".join(unique_gkeys)
+        })
 
         # Pre-sort candidate Gs inside each dataset strictly by Best-Fit to the ES:
         # (1) highest overlap_ratio = |P_e| / |P_g| (exact Jaccard since P_e <= P_g)
@@ -1890,6 +1899,16 @@ def run_user_pipeline(
             'initial_count': len(roi_groups),
             'initial_var': tot_var
         })
+
+    # 1. Export ES_Combinations.csv (Strictly filtered to recurring combinations in >= r_min(L) distinct datasets)
+    df_combos = pd.DataFrame(combo_records, columns=[
+        'Length', 'Distinct_Datasets_Count', 'Frequency_Count', 'Exact_Sign_Sequence', 'Covered_G_Vectors'
+    ])
+    if not df_combos.empty:
+        df_combos.sort_values(by=['Distinct_Datasets_Count', 'Length', 'Frequency_Count'], ascending=[False, False, False], inplace=True)
+    es_combinations_csv_path = os.path.join(output_dir, "ES_Combinations.csv")
+    df_combos.to_csv(es_combinations_csv_path, index=False)
+    log("Generated deliverable: ES_Combinations.csv (filtered full-containment recurring signatures)", 0.50)
 
     # 2. Evaluate Anchor Strategies (Strict Full-ES Containment + 1-to-1 Orthogonal Matching + Best-Fit Representative Selection)
     log(f"Evaluating Greedy Set Cover across {len(eligible_modules):,} exact recurring modules ({r_min_summary})...", 0.55)

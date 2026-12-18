@@ -60,6 +60,125 @@ HEAD_SCRIPT = """
         document.body.classList.remove('dark');
         document.body.classList.add('light');
     }
+
+    (function initFloatingTooltips() {
+        let tipEl = null;
+        let activeBadge = null;
+
+        function ensureTip() {
+            if (!tipEl || !document.body.contains(tipEl)) {
+                tipEl = document.getElementById('sa-floating-tooltip');
+                if (!tipEl) {
+                    tipEl = document.createElement('div');
+                    tipEl.id = 'sa-floating-tooltip';
+                    tipEl.setAttribute('role', 'tooltip');
+                    document.body.appendChild(tipEl);
+                }
+            }
+            return tipEl;
+        }
+
+        function findBadge(ev) {
+            if (ev.composedPath) {
+                const path = ev.composedPath();
+                for (let i = 0; i < path.length; i++) {
+                    const node = path[i];
+                    if (node && node.classList && node.classList.contains('info-badge')) {
+                        return node;
+                    }
+                }
+            }
+            return ev.target && ev.target.closest ? ev.target.closest('.info-badge') : null;
+        }
+
+        function showTooltip(badge) {
+            const text = badge.getAttribute('data-tooltip');
+            if (!text) return;
+            const el = ensureTip();
+            activeBadge = badge;
+            const isRtl = !!badge.closest('.rtl-box');
+            el.textContent = text;
+            el.style.direction = isRtl ? 'rtl' : 'ltr';
+            el.style.textAlign = isRtl ? 'right' : 'left';
+            el.style.display = 'block';
+            el.style.visibility = 'hidden';
+            el.style.opacity = '0';
+            el.style.left = '0px';
+            el.style.top = '0px';
+
+            const rect = badge.getBoundingClientRect();
+            const tipW = el.offsetWidth;
+            const tipH = el.offsetHeight;
+            const vw = window.innerWidth;
+            const vh = window.innerHeight;
+            const pad = 12;
+
+            let left = rect.left + rect.width / 2 - tipW / 2;
+            left = Math.max(pad, Math.min(left, vw - tipW - pad));
+
+            let top = rect.top - tipH - 10;
+            if (top < pad) {
+                top = rect.bottom + 10;
+                if (top + tipH > vh - pad) {
+                    top = Math.max(pad, vh - tipH - pad);
+                }
+            }
+
+            el.style.left = Math.round(left) + 'px';
+            el.style.top = Math.round(top) + 'px';
+            el.style.visibility = 'visible';
+            el.style.opacity = '1';
+        }
+
+        function hideTooltip() {
+            activeBadge = null;
+            if (tipEl) {
+                tipEl.style.opacity = '0';
+                tipEl.style.visibility = 'hidden';
+            }
+        }
+
+        document.addEventListener('mouseover', function(ev) {
+            const badge = findBadge(ev);
+            if (badge) showTooltip(badge);
+        }, true);
+
+        document.addEventListener('mouseout', function(ev) {
+            const badge = findBadge(ev);
+            if (badge && badge === activeBadge) {
+                const rel = ev.relatedTarget;
+                if (!rel || !badge.contains(rel)) hideTooltip();
+            }
+        }, true);
+
+        document.addEventListener('focusin', function(ev) {
+            const badge = findBadge(ev);
+            if (badge) showTooltip(badge);
+        }, true);
+
+        document.addEventListener('focusout', function(ev) {
+            const badge = findBadge(ev);
+            if (badge && badge === activeBadge) hideTooltip();
+        }, true);
+
+        document.addEventListener('click', function(ev) {
+            const badge = findBadge(ev);
+            if (badge) {
+                ev.preventDefault();
+                ev.stopPropagation();
+                if (activeBadge === badge && tipEl && tipEl.style.visibility === 'visible') {
+                    hideTooltip();
+                } else {
+                    showTooltip(badge);
+                }
+            } else if (activeBadge) {
+                hideTooltip();
+            }
+        }, true);
+
+        window.addEventListener('scroll', hideTooltip, true);
+        window.addEventListener('resize', hideTooltip, true);
+    })();
 </script>
 """
 
@@ -108,14 +227,14 @@ CUSTOM_CSS = """
     line-height: 1.5 !important;
 }
 
-/* Hover Tooltip (ⓘ) Styling */
+/* Hover / Click Info Badge (ⓘ) & Viewport-Safe Floating Tooltip */
 .info-badge {
     position: relative;
     display: inline-flex;
     align-items: center;
     justify-content: center;
-    width: 18px;
-    height: 18px;
+    width: 19px;
+    height: 19px;
     border-radius: 50%;
     background: #E0F2FE;
     color: #0369A1 !important;
@@ -125,50 +244,36 @@ CUSTOM_CSS = """
     margin: 0 5px;
     border: 1px solid #7DD3FC;
     vertical-align: middle;
+    flex-shrink: 0;
+    user-select: none;
+    outline: none;
 }
-.info-badge:hover {
+.info-badge:hover, .info-badge:focus {
     background: #0284C7;
     color: #FFFFFF !important;
+    border-color: #0369A1;
 }
-.info-badge .tooltip-box {
+#sa-floating-tooltip {
+    position: fixed;
+    z-index: 2147483647;
+    display: none;
     visibility: hidden;
     opacity: 0;
-    width: 270px;
+    max-width: 320px;
+    width: max-content;
     background-color: #0F172A !important;
     color: #FFFFFF !important;
-    text-align: left;
-    border-radius: 6px;
-    padding: 9px 12px;
-    position: absolute;
-    z-index: 9999;
-    bottom: 130%;
-    left: 50%;
-    transform: translateX(-50%);
-    transition: opacity 0.18s ease-in-out;
-    font-size: 0.8rem !important;
-    font-weight: normal !important;
-    line-height: 1.45 !important;
-    box-shadow: 0 6px 16px rgba(0, 0, 0, 0.25);
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 10px 13px;
+    font-size: 0.82rem !important;
+    font-weight: 400 !important;
+    line-height: 1.5 !important;
+    box-shadow: 0 10px 28px rgba(15, 23, 42, 0.35);
     pointer-events: none;
-    text-transform: none !important;
-}
-.rtl-box .info-badge .tooltip-box {
-    text-align: right;
-    direction: rtl;
-}
-.info-badge .tooltip-box::after {
-    content: "";
-    position: absolute;
-    top: 100%;
-    left: 50%;
-    margin-left: -5px;
-    border-width: 5px;
-    border-style: solid;
-    border-color: #0F172A transparent transparent transparent;
-}
-.info-badge:hover .tooltip-box {
-    visibility: visible;
-    opacity: 1;
+    transition: opacity 0.14s ease;
+    white-space: normal;
+    word-wrap: break-word;
 }
 
 /* Primary Action Buttons */
@@ -198,7 +303,7 @@ button.btn-secondary-nav {
     border-radius: 6px !important;
 }
 
-/* Parameter label header cards */
+/* Parameter label header cards & BiDi-safe inline code */
 .param-header {
     font-size: 0.9rem;
     font-weight: 700;
@@ -206,6 +311,23 @@ button.btn-secondary-nav {
     margin-bottom: 2px;
     display: flex;
     align-items: center;
+    flex-wrap: wrap;
+    gap: 2px;
+}
+.rtl-box code, .param-header code {
+    direction: ltr;
+    unicode-bidi: isolate;
+    display: inline-block;
+    background: #F1F5F9;
+    padding: 1px 5px;
+    border-radius: 4px;
+    font-size: 0.86em;
+    color: #0F172A;
+}
+.rtl-box .ltr-span, .param-header .ltr-span {
+    direction: ltr;
+    unicode-bidi: isolate;
+    display: inline-block;
 }
 """
 
@@ -216,16 +338,16 @@ def build_illustration_svg(lang='en'):
     with shared genes/proteins are compressed into a minimal set of Exact Sign Signatures (ES).
     """
     if lang == 'he':
-        t_title = "המחשת האנליזה: מדאטה-סטים של Surprisal Analysis (SA) לסט חתימות ES מינימלי"
-        b1_title = "1. אוסף דאטה-סטים לאחר SA"
-        b1_sub = "גנים / חלבונים משותפים ווקטורי G"
-        b2_title = "2. כריית חתימות וסינון סתירות"
-        b2_sub = "אינווריאנטיות להיפוך סימן (ES ≡ -ES)"
-        b3_title = "3. אלגוריתם Set Cover חמדן"
-        b3_sub = "סט מינימלי של חתימות ES ושחזור R²"
-        m_direct = "התאמה ישרה (+): אותו כיוון סימנים"
-        m_inv = "התאמה הפוכה (-): כל הסימנים הפוכים"
-        m_zero = "הכלה מלאה + 0 סתירות + 1 לדאטה-סט"
+        t_title = "המחשת התהליך: מדגימות נפרדות לסט חתימות מינימלי ומשותף"
+        b1_title = "1. דגימות לאחר פירוק"
+        b1_sub = "חלבונים משותפים ותהליכי פעילות"
+        b2_title = "2. כריית חתימות וסינון"
+        b2_sub = "אחידות סימנים וסינון סטטיסטי"
+        b3_title = "3. בחירת סט מינימלי"
+        b3_sub = "התאמה חד-ערכית ובקרת שחזור"
+        m_direct = "התאמה ישרה: אותו כיוון סימנים"
+        m_inv = "התאמה הפוכה: כל הסימנים הפוכים"
+        m_zero = "הכלה מלאה, אפס סתירות, 1-ל-1 בדגימה"
     else:
         t_title = "Analytical Overview: From Surprisal Analysis (SA) Datasets to Minimal ES Signatures"
         b1_title = "1. Collection of SA Datasets"
@@ -318,9 +440,9 @@ def build_illustration_svg(lang='en'):
 
 
 def info_icon(tooltip_text):
-    """Renders an ⓘ icon with a CSS hover popup."""
-    safe_tip = html.escape(tooltip_text)
-    return f'<span class="info-badge">i<span class="tooltip-box">{safe_tip}</span></span>'
+    """Renders an ⓘ icon backed by the viewport-safe fixed floating tooltip (never clipped by containers)."""
+    safe_tip = html.escape(tooltip_text, quote=True)
+    return f'<span class="info-badge" tabindex="0" data-tooltip="{safe_tip}" aria-label="{safe_tip}">i</span>'
 
 
 def get_header_html(lang='en'):
@@ -351,77 +473,110 @@ def get_step1_guide_html(lang='en'):
         return f"""
         <div class="rtl-box" style="direction:rtl; text-align:right; background:#FFFFFF; border:1px solid #CBD5E1; border-radius:10px; padding:22px; margin-bottom:14px;">
             <h2 style="margin-top:0; color:#0F172A; border-bottom:2px solid #0F172A; padding-bottom:8px;">
-                שלב 1: מדריך מתודולוגי מלא והכרת תהליך האלגוריתם
+                שלב 1: איך המערכת עובדת? (הסבר ברור ופשוט של התהליך)
             </h2>
             <p style="font-size:0.96rem; line-height:1.7; color:#1E293B;">
-                פלטפורמה זו מנתחת אוסף דאטה-סטים שעברו פירוק <strong>Surprisal Analysis (SA)</strong> ומכילים סמנים משותפים.
-                בכל דגימה, וקטורי ה-<strong>G (G1, G2, ..., Gk)</strong> הם תהליכים ביולוגיים בלתי תלויים ואורתוגונליים זה לזה.
-                האלגוריתם מאתר אוטומטית את חלבוני הזנב בכל וקטור באמצעות <strong>זיהוי מרפק גיאומטרי (Geometric Elbow)</strong>,
-                גוזר באופן סטטיסטי מהדאטה עצמו את אורך החתימה המינימלי (<strong>L<sub>min</sub></strong>), האורך המקסימלי (<strong>L<sub>max</sub> = max tail</strong>) וסף החזרתיות המינימלי המתוקן לריבוי השוואות (<strong>r<sub>min</sub></strong>, בונפרוני) — עם אפשרות לעקיפה ידנית —
-                ומוצא <strong>סט מינימלי של חתימות כיווניות מדויקות (ES)</strong> בהתאמה חד-חד-ערכית (1-ל-1) לפי <strong>טיב ההתאמה הטוב ביותר (Best-Fit)</strong>, תוך חישוב הכיסוי, השונות וה-<strong>R²</strong> אך ורק על הווקטורים המייצגים שזוהו.
+                מטרת המערכת היא למצוא <strong>דפוסי חלבונים או גנים שחוזרים על עצמם</strong> על פני דגימות רבות שעברו
+                ניתוח <strong>Surprisal Analysis (SA)</strong>. בכל דגימה יש סדרה של תהליכים ביולוגיים נפרדים
+                (וקטורי <strong>G1, G2, ..., Gk</strong>). המערכת מסננת את הסמנים הפעילים בכל תהליך, מאתרת אילו
+                צירופים מופיעים באופן אמיתי ולא במקרה, ובונה <strong>מילון מצומצם ונקי של חתימות (ES)</strong> שמאפשר
+                להשוות בין כל הדגימות בצורה אחידה.
             </p>
 
             {svg_illust}
 
-            <!-- פירוט מעמיק ומלא של כל שלבי האלגוריתם -->
+            <!-- פירוט ברור ופשוט של 6 השלבים: מה עושים ולמה -->
             <div style="margin:20px 0; border:1px solid #E2E8F0; border-radius:8px; padding:16px; background:#F8FAFC;">
                 <h3 style="margin:0 0 14px 0; font-size:1.1rem; color:#0F172A; border-bottom:1px solid #CBD5E1; padding-bottom:6px;">
-                    🔬 פירוט מלא של שלבי הפעולה של האלגוריתם
+                    🔬 שלבי האלגוריתם — מה נעשה בכל שלב ולמה הוא נחוץ
                 </h3>
 
                 <div style="display:grid; grid-template-columns:1fr; gap:12px;">
                     <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                         <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#1E3A8A;">
-                            1. זיהוי זנבות אוטומטי בשיטת מרפק גיאומטרי (Geometric Elbow) וחישוב משקלי שונות w(g)
+                            1. זיהוי הסמנים הפעילים בכל תהליך (מרפק גיאומטרי) וחישוב חשיבות התהליך
                         </h4>
-                        <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                            במקום סף טעינה קבוע, לכל וקטור G מתבצע מיון ערכים, איתור נקודת חציית האפס, ומציאת <strong>נקודת המרפק (Elbow)</strong> הרחוקה ביותר מהישר המחבר את הקצוות בכל חצי (זנב שלילי <code>G-</code> וזנב חיובי <code>G+</code>), בגבולות <code>min_tail_pct</code>–<code>max_tail_pct</code> (ברירת מחדל: 0.5%–20%). כך גודל הזנב נקבע אדפטיבית מהדאטה עצמו. לכל וקטור מחושב משקל השונות היחסי: <code>w(g) = ||L||² / &Sigma;||L||²</code>.
+                        <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
+                            <strong>מה נעשה:</strong> לכל וקטור G ממיינים את ערכי החלבונים מהנמוך לגבוה, מפרידים בין ערכים שליליים (<code>G-</code>) לחיוביים (<code>G+</code>), ומזהים את <strong>נקודת הברך (המרפק הגיאומטרי)</strong> — הנקודה שבה העקומה "נשברת" בחדות בין רעש רקע שקרוב לאפס לבין החלבונים הפעילים ביותר בקצוות ("הזנבות"). לכל וקטור מחושב גם משקל חשיבותו היחסית בדגימה: <code>w(g) = ||L||² / &Sigma;||L||²</code>.<br>
+                            <strong>למה זה שם:</strong> כך שומרים רק את החלבונים שבאמת מובילים את התהליך הביולוגי, ומאפשרים לגודל הזנב להתאים את עצמו אוטומטית לכל דגימה ולכל פאנל (מ-10 חלבונים ועד אלפי גנים).
                         </p>
                     </div>
 
                     <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                         <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#0284C7;">
-                            2. נרמול לצורה קנונית אחידה (Canonical Inversion Invariance)
+                            2. אחידות כיוון הסימנים (נרמול קנוני)
                         </h4>
-                        <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                            בפירוק SVD מתקיים השוויון <code>G &times; Lᵀ = (-G) &times; (-L)ᵀ</code>, ולכן חתימה הפוכה בסימניה שקולה לחלוטין לחתימה המקורית. כל חתימה מנורמלת לצורה קנונית: הסמנים ממוינים אלפביתית, ואם הסמן הראשון שלילי, כל הסימנים מתהפכים. צעד זה מונע כפילויות ומאחד כיוונים ביולוגיים זהים.
+                        <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
+                            <strong>מה נעשה:</strong> מסדרים את שמות החלבונים בכל חתימה לפי סדר אלפביתי; אם לחלבון הראשון יש סימן שלילי (<code>-</code>), הופכים את כל הסימנים בחתימה.<br>
+                            <strong>למה זה שם:</strong> בפירוק מתמטי של SA מתקיים <code>G &times; Lᵀ = (-G) &times; (-L)ᵀ</code> — כלומר חתימה <code>A(+) B(-)</code> והיפוכה <code>A(-) B(+)</code> מייצגות בדיוק את אותו קשר ביולוגי (רק בכיוון הפוך). האחידות מבטיחה שהאלגוריתם יזהה אותן כחתימה אחת ולא יספור אותן פעמיים.
+                        </p>
+                    </div>
+
+                    <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
+                        <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#0F766E;">
+                            3. קביעת אורך חתימה מינימלי ומקסימלי מונחית-דאטה (L<sub>min</sub> ו-L<sub>max</sub>)
+                        </h4>
+                        <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
+                            <strong>מה נעשה:</strong> עבור כל אורך אפשרי (2, 3, 4 וכו'), המערכת מחשבת מה הסיכוי שחתימה אקראית תתאים לגמרי לווקטור G בדגימה סתם במקרה, ובוחרת את האורך הקצר ביותר <code>L<sub>min</sub></code> שבו הסיכוי הזה קטן מרמת המובהקות <code>&alpha;<sub>L</sub></code> (ברירת מחדל 5%). האורך המקסימלי <code>L<sub>max</sub></code> נקבע לגודל הזנב הגדול ביותר בדאטה.<br>
+                            <strong>למה זה שם:</strong> חתימות קצרות מדי מופיעות במקרה גם בנתונים אקראיים; חישוב זה מבטיח שמתמקדים רק באורכים בעלי משמעות סטטיסטית אמיתית (ניתן גם להגדיר אורך ידנית).
                         </p>
                     </div>
 
                     <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                         <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#475569;">
-                            3. מנוע כריית חתימות מותאם עומס חישובי (Adaptive Mining Engine)
+                            4. כריית חתימות מועמדות וסינון חזרתיות מובהקת לכל אורך (r<sub>min</sub>)
                         </h4>
-                        <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                            המשתמש שולט במצב הכרייה: <strong>Auto</strong> (חישוב העומס הקומבינטורי &Sigma;C(|G|, k); עד 3.5 מיליון צירופים מתבצעת מנייה מלאה מדויקת בשניות בודדות, ובמערכות ענק של אלפי גנים המערכת עוברת אוטומטית לכריית חיתוכים מהירה), <strong>Force Exact Combinatorial</strong> (כפיית מנייה מלאה), או <strong>Force Fast Intersection Mining</strong> (כפיית כריית חיתוכים עקבית-סימן).
-                        </p>
-                    </div>
-
-                    <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
-                        <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#DC2626;">
-                            4. כלל אורתוגונליות, הכלה מלאה ואפס סתירות (Orthogonal 1-to-1 Full Containment)
-                        </h4>
-                        <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                            כל סמני ה-ES חייבים להופיע יחד <strong>באותו וקטור G בודד</strong> בדגימה (לא ניתן לערבב סמנים מ-G1 ו-G3 באותה דגימה, אך מותר שה-ES יופיע ב-G1 בדגימה אחת וב-G3 בדגימה אחרת), בהכלה מלאה של 100% ובסימן עקבי ישר (<code>+</code>) או הפוך (<code>-</code>). כל ES משויך לווקטור G <strong>אחד לכל היותר</strong> בכל דגימה, וכל וקטור G משויך ל-ES <strong>אחד לכל היותר</strong>.
+                        <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
+                            <strong>מה נעשה:</strong> המנוע אוסף את כל החתימות האפשריות (בסריקה מלאה ומדויקת עד סף הצירופים, או בחיתוכים מהירים במערכי ענק של אלפי גנים). לאחר מכן, עבור <strong>כל אורך חתימה בנפרד</strong>, המערכת מחשבת בכמה דגימות חתימה אקראית הייתה צפויה להופיע במקרה (באמצעות <strong>התפלגות פואסון-בינומי</strong>) ומפעילה <strong>תיקון בונפרוני</strong> (חלוקת <code>&alpha;<sub>r</sub></code> במספר החתימות שנבדקו <code>M</code>) כדי לקבוע את סף החזרתיות המינימלי <code>r<sub>min</sub>(L)</code>.<br>
+                            <strong>למה זה שם:</strong> כשסורקים אלפי או מיליוני חתימות מועמדות, חלקן יחזרו בכמה דגימות סתם ממזל. הסינון הסטטיסטי דורש שחתימה תחזור יותר ממה שצפוי במקרה, ובמקביל מאפשר לחתימות ארוכות ונדירות יותר לעבור גם במספר דגימות נמוך יותר מחתימות קצרות.
                         </p>
                     </div>
 
                     <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                         <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#059669;">
-                            5. קביעה סטטיסטית של L<sub>min</sub> ו-r<sub>min</sub>, בחירת נציג Best-Fit וכיסוי חמדן
+                            5. בחירת הסט המינימלי בהתאמה 1-ל-1 ובחירת הנציג המתאים ביותר (Best-Fit)
                         </h4>
-                        <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                            במצב <strong>Auto (ברירת מחדל)</strong>, האלגוריתם קובע אוטומטית את <code>L<sub>min</sub></code> כאורך הקצר ביותר שבו הסתברות התאמה מקרית לדגימה נמוכה מ-<code>&alpha;</code> (<code>max P<sub>ds</sub> &le; &alpha;</code>), קובע <code>L<sub>max</sub> = max_tail</code>, ומחשב באמצעות תכנות דינמי פואסון-בינומי ותיקון בונפרוני (<code>&alpha;/M</code>) את סף החזרתיות <code>r<sub>min</sub></code>. ניתן גם לבחור מצב <strong>Manual</strong> ולהזין טווח מותאם אישית. במהלך האלגוריתם, נציג לכל דגימה נבחר לפי <strong>טיב ההתאמה הגבוה ביותר</strong> (יחס חפיפה <code>|P_e|/|P_g|</code>, יחס אנרגיית הזנב ועוצמת הטעינה), והפתרון עוצר כאשר אין עוד ES החוזר בלפחות <code>r<sub>min</sub></code> דגימות.
+                        <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
+                            <strong>מה נעשה:</strong> חתימה מתאימה לווקטור G רק אם <strong>כל</strong> החלבונים שלה מופיעים בו במלואם ובאותו כיוון (ישר <code>+</code> או הפוך <code>-</code>), ללא ערבוב בין וקטורים שונים באותה דגימה. בכל צעד נבחרת החתימה שתורמת הכי הרבה לכיסוי ולשונות (<code>Score = [&Sigma; w(g)] &times; &radic;|דגימות חדשות|</code>). אם חתימה מתאימה לשני וקטורי G פנויים באותה דגימה, נבחר הווקטור שמתאים לה בצורה ההדוקה ביותר (<strong>Best-Fit</strong>: אחוז חפיפה גבוה ביותר ואנרגיית זנב תואמת). כל חתימה משויכת לכל היותר לווקטור אחד בכל דגימה, וכל וקטור משויך לחתימה אחת לכל היותר.<br>
+                            <strong>למה זה שם:</strong> וקטורי ה-G באותה דגימה הם תהליכים בלתי תלויים, ולכן התאמה חד-חד-ערכית (1-ל-1) מונעת כפילויות וסתירות ומייצרת מילון קומפקטי ונקי.
                         </p>
                     </div>
 
                     <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                         <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#7C3AED;">
-                            6. מדדים מדויקים על הווקטורים המייצגים בלבד (Coverage, Variance &amp; R²)
+                            6. מדידת איכות הכיסוי ודיוק השחזור (R²) על הווקטורים המייצגים בלבד
                         </h4>
-                        <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                            אחוז הכיסוי, השונות המוסברת ומדד השחזור <code>R²</code> מחושבים אך ורק על <strong>הווקטורים המייצגים</strong> שהאלגוריתם הקצה בפועל (בהתאמה מלאה 1-ל-1 למטריצת ההקצאה). אם הועלו קובצי זנבות בלבד ללא מטריצת <code>L</code>, מדדי ה-<code>R²</code> מוצגים בשקיפות כ-<code>N/A</code>.
+                        <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
+                            <strong>מה נעשה:</strong> בסיום האלגוריתם מחושבים אחוז הדגימות והווקטורים שכוסו, אחוז השונות הביולוגית שנתפסה, ומדד השחזור <code>R²</code> — אך ורק לפי הווקטורים המייצגים שהוקצו בפועל (אם הועלו טבלאות זנבות ללא מטריצת <code>L</code>, מוצג <code>N/A</code>).<br>
+                            <strong>למה זה שם:</strong> כדי לתת תמונה אמינה ומדויקת של כמה מהמידע המקורי נשמר לאחר הצמצום לסט החתימות שנבחר.
                         </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- מילון מושגים קצר בשפה פשוטה -->
+            <div style="margin:16px 0; border:1px solid #BFDBFE; border-radius:8px; padding:16px; background:#EFF6FF;">
+                <h3 style="margin:0 0 12px 0; font-size:1.05rem; color:#1E3A8A; border-bottom:1px solid #93C5FD; padding-bottom:6px;">
+                    📖 מושגים סטטיסטיים ומתמטיים בשפה פשוטה
+                </h3>
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:10px; font-size:0.86rem; line-height:1.55; color:#1E293B;">
+                    <div style="background:#FFFFFF; border:1px solid #DBEAFE; border-radius:6px; padding:10px;">
+                        <strong>מרפק גיאומטרי (Geometric Elbow):</strong> שיטה למציאת "נקודת הברך" בעקומה ממוינת — היכן שערכי החלבונים קופצים בחדות מאזור הרקע (קרוב ל-0) אל הקצוות הפעילים.
+                    </div>
+                    <div style="background:#FFFFFF; border:1px solid #DBEAFE; border-radius:6px; padding:10px;">
+                        <strong>התפלגות פואסון-בינומי (Poisson-Binomial):</strong> חישוב מדויק של הסיכוי שמאורע יקרה לפחות <em>r</em> פעמים על פני דגימות שונות, גם כשלכל דגימה יש סיכוי מקרי מעט שונה (כמו הטלת מטבעות שלכל אחד סיכוי אחר ל"עץ").
+                    </div>
+                    <div style="background:#FFFFFF; border:1px solid #DBEAFE; border-radius:6px; padding:10px;">
+                        <strong>תיקון בונפרוני (Bonferroni &divide; M):</strong> כשבודקים אלפי או מיליוני חתימות במקביל, חלקן ייראו "טובות" סתם ממזל (כמו למלא מיליון כרטיסי לוטו). חלוקת רמת המובהקות <code>&alpha;</code> במספר הבדיקות <code>M</code> מעלה את הרף כדי לסנן צירופי מקרים.
+                    </div>
+                    <div style="background:#FFFFFF; border:1px solid #DBEAFE; border-radius:6px; padding:10px;">
+                        <strong>אורתוגונליות והתאמה 1-ל-1:</strong> כל וקטור G בדגימה מתאר תהליך עצמאי. לכן חתימת ES משויכת לווקטור אחד בלבד בכל דגימה, וכל וקטור מקבל חתימה אחת בלבד — בלי לערבב חלבונים משני וקטורים שונים.
+                    </div>
+                    <div style="background:#FFFFFF; border:1px solid #DBEAFE; border-radius:6px; padding:10px;">
+                        <strong>רמת מובהקות (&alpha;<sub>L</sub>, &alpha;<sub>r</sub>):</strong> הסיכוי המקסימלי לטעות שאנחנו מוכנים לקבל (ברירת מחדל <code>0.05</code> = 5%). ככל שהמספר קטן יותר, הסינון מחמיר יותר.
+                    </div>
+                    <div style="background:#FFFFFF; border:1px solid #DBEAFE; border-radius:6px; padding:10px;">
+                        <strong>מדד R² ואובדן דחיסה (&Delta;R²):</strong> <code>R²</code> מודד בין 0 ל-1 כמה טוב הדאטה משוחזר מהחתימות שנבחרו. <code>&Delta;R²</code> הוא ההפרש מול השחזור המלא — ככל שהוא קרוב יותר ל-0, הדחיסה איכותית יותר.
                     </div>
                 </div>
             </div>
@@ -430,17 +585,17 @@ def get_step1_guide_html(lang='en'):
                 <div style="border:1px solid #CBD5E1; border-radius:8px; padding:14px; background:#F8FAFC;">
                     <h3 style="margin:0 0 8px 0; font-size:1.05rem; color:#0F172A;">📂 אילו קבצי קלט נתמכים?</h3>
                     <ul style="padding-right:18px; margin:0; font-size:0.9rem; line-height:1.65;">
-                        <li><strong>פורמט א' (מטריצות SA מלאות – Gvalues/Lambavalues או זוגות G.xlsx + L.xlsx):</strong> מפעיל זיהוי זנבות אוטומטי בשיטת המרפק הגיאומטרי ומחשב במדויק משקלי שונות ו-R².</li>
+                        <li><strong>פורמט א' (מטריצות SA מלאות – Gvalues/Lambavalues או זוגות G.xlsx + L.xlsx):</strong> מפעיל זיהוי זנבות אוטומטי במרפק גיאומטרי ומחשב במדויק משקלי שונות ו-R².</li>
                         <li><strong>פורמט ב' (טבלאות זנבות – Tail Tables):</strong> קובץ Excel עם עמודות <code>G1+, G1-, G2+, G2-...</code> המפרטות את הסמנים הפעילים בכל זנב.</li>
                         <li>ניתן להעלות מספר קבצי Excel יחד או קובץ <code>.zip</code> המכיל תיקיות של דאטה-סטים (קבצים לא רלוונטיים מדולגים אוטומטית).</li>
                     </ul>
                 </div>
                 <div style="border:1px solid #CBD5E1; border-radius:8px; padding:14px; background:#F8FAFC;">
-                    <h3 style="margin:0 0 8px 0; font-size:1.05rem; color:#0F172A;">🚀 מהלך העבודה בשלב הבא (שלב 2)</h3>
+                    <h3 style="margin:0 0 8px 0; font-size:1.05rem; color:#0F172A;">🚀 מה עושים בשלב הבא (שלב 2)?</h3>
                     <ol style="padding-right:18px; margin:0; font-size:0.9rem; line-height:1.65;">
-                        <li><strong>העלאת הקבצים ובדיקה מקדימה אוטומטית (Pre-Check):</strong> סקירה מיידית של מספר הדאטה-סטים, וקטורי ה-G, מספר הסמנים הכולל והמשותף, והערכת זמן ריצה.</li>
-                        <li><strong>הגדרת פרמטרים והרצה:</strong> הגדרת אורך חתימה מינימלי/מקסימלי, גבולות זנב גיאומטרי (Min/Max Tail %), חזרתיות מינימלית ומצב כרייה.</li>
-                        <li><strong>תוצאות ויזואליות ודוחות:</strong> גרף כיסוי חתימות ES, מפת חום (Heatmap) של מטריצת ההקצאה, והורדת דוח HTML מסכם וקובץ Excel מרוכז.</li>
+                        <li><strong>העלאת הקבצים ובדיקה מקדימה (Pre-Check):</strong> סקירה מיידית של מספר הדגימות, וקטורי ה-G, הסמנים המשותפים והפרמטרים הסטטיסטיים שהומלצו אוטומטית.</li>
+                        <li><strong>אישור פרמטרים והרצה:</strong> ברירת המחדל היא מצב אוטומטי אופטימלי; בלחיצה ניתן גם לפתוח את "הגדרות ספים מתקדמות" לשליטה מלאה בכל פרמטר.</li>
+                        <li><strong>צפייה והורדה:</strong> גרף כיסוי חתימות, מפת חום (Heatmap), טבלאות אינטראקטיביות, דוח HTML וחבילת Excel מוכנה להורדה.</li>
                     </ol>
                 </div>
             </div>
@@ -450,77 +605,110 @@ def get_step1_guide_html(lang='en'):
     return f"""
     <div style="background:#FFFFFF; border:1px solid #CBD5E1; border-radius:10px; padding:22px; margin-bottom:14px;">
         <h2 style="margin-top:0; color:#0F172A; border-bottom:2px solid #0F172A; padding-bottom:8px;">
-            Step 1: Platform Methodology &amp; Comprehensive Algorithmic Process
+            Step 1: How the Platform Works (Clear Step-by-Step Guide)
         </h2>
         <p style="font-size:0.96rem; line-height:1.7; color:#1E293B;">
-            This platform analyzes collections of datasets decomposed via <strong>Surprisal Analysis (SA)</strong> that share common markers.
-            Within each sample, <strong>G-vectors (G1, G2, ..., Gk)</strong> are mutually orthogonal biological processes.
-            The algorithm automatically detects tail features per vector using the lab's <strong>Geometric Elbow algorithm</strong>,
-            statistically derives the minimal ES length (<strong>L<sub>min</sub></strong>), upper bound (<strong>L<sub>max</sub> = max tail</strong>), and Bonferroni-corrected minimal recurrence (<strong>r<sub>min</sub></strong>) directly from the data (with an optional Manual override),
-            discovers a <strong>minimal set of Exact Sign Signatures (ES)</strong> under strict 1-to-1 per-sample matching with <strong>Best-Fit representative selection</strong>, and reports Coverage, Variance, and <strong>R²</strong> strictly on the identified representative G-vectors.
+            This platform identifies <strong>recurring protein or gene sign patterns</strong> across multiple datasets
+            decomposed via <strong>Surprisal Analysis (SA)</strong>. Each sample contains independent biological
+            processes (<strong>G1, G2, ..., Gk</strong>). The pipeline extracts active markers per process, filters out
+            patterns that could appear purely by chance, and builds a <strong>compact, conflict-free dictionary of
+            Exact Sign Signatures (ES)</strong> so all samples can be compared in one unified space.
         </p>
 
         {svg_illust}
 
-        <!-- Comprehensive Step-by-Step Algorithmic Process -->
+        <!-- Clear 6-Step Explanation: What & Why -->
         <div style="margin:20px 0; border:1px solid #E2E8F0; border-radius:8px; padding:16px; background:#F8FAFC;">
             <h3 style="margin:0 0 14px 0; font-size:1.1rem; color:#0F172A; border-bottom:1px solid #CBD5E1; padding-bottom:6px;">
-                🔬 Full Step-by-Step Algorithmic Methodology
+                🔬 Algorithmic Steps — What Happens &amp; Why It Matters
             </h3>
 
             <div style="display:grid; grid-template-columns:1fr; gap:12px;">
                 <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                     <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#1E3A8A;">
-                        1. Automatic Geometric Elbow Tail Detection &amp; Variance Weighting w(g)
+                        1. Active Tail Detection (Geometric Elbow) &amp; Process Weighting
                     </h4>
-                    <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                        Instead of a fixed loading cutoff, each continuous G-vector is sorted around its zero-crossing and partitioned by the <strong>geometric elbow point</strong> furthest from the chord on each side (negative tail <code>G-</code> and positive tail <code>G+</code>), bounded by <code>min_tail_pct</code>–<code>max_tail_pct</code> (default 0.5%–20%). Tail size adapts automatically to every vector's data distribution. Each vector receives its relative variance weight: <code>w(g) = ||L||² / &Sigma;||L||²</code>.
+                    <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
+                        <strong>What it does:</strong> Each G-vector is sorted from lowest to highest, split at zero into negative (<code>G-</code>) and positive (<code>G+</code>) sides, and partitioned at the <strong>geometric elbow</strong> — the sharpest bend separating quiet near-zero markers from the strongest active markers ("tails"). Each vector also receives its relative importance weight <code>w(g) = ||L||² / &Sigma;||L||²</code>.<br>
+                        <strong>Why it is here:</strong> It focuses strictly on the markers driving each biological process and adapts automatically to any panel size (from 10 proteins to thousands of genes).
                     </p>
                 </div>
 
                 <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                     <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#0284C7;">
-                        2. Canonical Normalization (Sign-Inversion Invariance ES &equiv; -ES)
+                        2. Sign-Direction Standardization (Canonical Normalization)
                     </h4>
-                    <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                        In SVD decomposition, <code>G &times; Lᵀ = (-G) &times; (-L)ᵀ</code>, meaning inverted sign signatures are physically identical. All signatures are normalized to canonical form: features are sorted alphabetically, and if the first feature is negative, all signs invert. This eliminates redundancies and unifies identical biological directions.
+                    <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
+                        <strong>What it does:</strong> Markers in each signature are sorted alphabetically; if the first marker has a negative sign (<code>-</code>), every sign in the signature is flipped.<br>
+                        <strong>Why it is here:</strong> In SA/SVD, <code>G &times; Lᵀ = (-G) &times; (-L)ᵀ</code> — so <code>A(+) B(-)</code> and <code>A(-) B(+)</code> represent the exact same biological relationship with reversed orientation. Standardization ensures they are unified rather than double-counted.
+                    </p>
+                </div>
+
+                <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
+                    <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#0F766E;">
+                        3. Data-Driven Signature Length Bounds (L<sub>min</sub> &amp; L<sub>max</sub>)
+                    </h4>
+                    <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
+                        <strong>What it does:</strong> For each candidate length (2, 3, 4...), the platform calculates the probability that a random signature matches a sample by luck, and selects the shortest length <code>L<sub>min</sub></code> whose worst-case chance match stays at or below <code>&alpha;<sub>L</sub></code> (default 5%). The upper bound <code>L<sub>max</sub></code> equals the largest tail in the data.<br>
+                        <strong>Why it is here:</strong> Very short patterns occur frequently by pure coincidence; this step guarantees focus on informative signature lengths (Manual override is also available).
                     </p>
                 </div>
 
                 <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                     <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#475569;">
-                        3. Adaptive Mining Engine (Exact Combinatorics vs Fast Intersection)
+                        4. Candidate Mining &amp; Per-Length Statistical Recurrence Filtering (r<sub>min</sub>)
                     </h4>
-                    <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                        User-controllable mining mode: <strong>Auto</strong> (computes exact combinatorial load &Sigma;C(|G|, k); performs exact exhaustive enumeration in seconds up to 3,500,000 subsets, and automatically engages sign-consistent intersection mining on high-dimensional omics to prevent memory freeze), <strong>Force Exact Combinatorial</strong>, or <strong>Force Fast Intersection Mining</strong>.
-                    </p>
-                </div>
-
-                <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
-                    <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#DC2626;">
-                        4. Strict Orthogonal 1-to-1 Full-ES Containment Rule
-                    </h4>
-                    <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                        All markers of an ES must appear together in a <strong>single G-vector</strong> within a sample (never split across orthogonal vectors like G1 and G3 inside the same sample, while allowing G1 in one sample and G3 in another), with 100% containment and consistent Direct (<code>+</code>) or Inverse (<code>-</code>) orientation. Within every sample, each ES maps to <strong>at most one G-vector</strong> and each G-vector maps to <strong>at most one ES</strong>.
+                    <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
+                        <strong>What it does:</strong> The engine mines all recurring candidates (exact combinatorial search up to the subset ceiling, or fast sign-consistent intersections on huge omics panels). Then, for <strong>each length separately</strong>, it calculates how many samples a random signature would match by luck (<strong>Poisson-Binomial distribution</strong>) and applies <strong>Bonferroni correction</strong> (dividing <code>&alpha;<sub>r</sub></code> by the number of tested candidates <code>M</code>) to set <code>r<sub>min</sub>(L)</code>.<br>
+                        <strong>Why it is here:</strong> When scanning thousands or millions of candidates, some repeat purely by luck. Per-length statistical filtering rejects random noise while allowing rare, longer signatures to qualify fairly.
                     </p>
                 </div>
 
                 <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                     <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#059669;">
-                        5. Statistical L<sub>min</sub> &amp; r<sub>min</sub> Derivation, Best-Fit Selection &amp; Greedy Set Cover
+                        5. Strict 1-to-1 Orthogonal Matching, Best-Fit Representative &amp; Greedy Set Cover
                     </h4>
-                    <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                        In <strong>Auto mode (default)</strong>, the algorithm automatically determines <code>L<sub>min</sub></code> as the shortest length with worst-case chance match per dataset <code>max P<sub>ds</sub> &le; &alpha;</code>, sets <code>L<sub>max</sub> = max_tail</code>, and computes the exact Poisson-Binomial + Bonferroni (<code>&alpha;/M</code>) recurrence threshold <code>r<sub>min</sub></code>. Users can also switch to <strong>Manual mode</strong> to set custom bounds. During solving, each sample's representative is chosen by <strong>highest Best-Fit</strong> (overlap ratio <code>|P_e|/|P_g|</code>, tail energy alignment, and loading magnitude), stopping cleanly once no remaining ES recurs in at least <code>r<sub>min</sub></code> distinct samples.
+                    <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
+                        <strong>What it does:</strong> A signature matches a G-vector only if <strong>100%</strong> of its markers appear in that single G-vector with consistent signs (all Direct <code>+</code> or all Inverse <code>-</code>). Each step chooses the signature maximizing <code>Score = [&Sigma; w(g)] &times; &radic;|New Samples|</code>. If a signature matches multiple free G-vectors in the same sample, the tightest match wins (<strong>Best-Fit</strong>: highest overlap ratio and tail energy alignment). Each signature claims at most one G-vector per sample, and each G-vector belongs to at most one signature.<br>
+                        <strong>Why it is here:</strong> G-vectors within a sample are independent biological processes; strict 1-to-1 assignment eliminates conflicts and builds a clean, compact signature dictionary.
                     </p>
                 </div>
 
                 <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                     <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#7C3AED;">
-                        6. Accurate Representative-Only Metrics (Coverage, Variance &amp; R²)
+                        6. Representative-Only Quality &amp; Reconstruction Metrics (R²)
                     </h4>
-                    <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                        Coverage, Explained Variance, and reconstruction fidelity <code>R²</code> are computed strictly over the <strong>representative G-vectors</strong> actually assigned by the algorithm (1-to-1 parity with the allocation matrix). When tail-only tables without an <code>L</code>-matrix are uploaded, <code>R²</code> metrics are transparently reported as <code>N/A</code>.
+                    <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
+                        <strong>What it does:</strong> Sample coverage, explained variance, and reconstruction accuracy <code>R²</code> are computed strictly from the representative G-vectors actually assigned by the solver (reporting <code>N/A</code> transparently if tail-only files without an <code>L</code>-matrix were uploaded).<br>
+                        <strong>Why it is here:</strong> Gives an honest, quantitative check of how faithfully the selected signatures capture the original data.
                     </p>
+                </div>
+            </div>
+        </div>
+
+        <!-- Plain-Language Glossary Box -->
+        <div style="margin:16px 0; border:1px solid #BFDBFE; border-radius:8px; padding:16px; background:#EFF6FF;">
+            <h3 style="margin:0 0 12px 0; font-size:1.05rem; color:#1E3A8A; border-bottom:1px solid #93C5FD; padding-bottom:6px;">
+                📖 Key Concepts Explained in Plain Language
+            </h3>
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:10px; font-size:0.86rem; line-height:1.55; color:#1E293B;">
+                <div style="background:#FFFFFF; border:1px solid #DBEAFE; border-radius:6px; padding:10px;">
+                    <strong>Geometric Elbow:</strong> Finds the natural "knee" bend in a sorted list of values — the exact point where strong active markers separate from quiet near-zero background values.
+                </div>
+                <div style="background:#FFFFFF; border:1px solid #DBEAFE; border-radius:6px; padding:10px;">
+                    <strong>Poisson-Binomial Distribution:</strong> Calculates the exact probability of seeing at least <em>r</em> random matches across samples when each sample has its own slightly different chance of a lucky match (like flipping coins with different probabilities).
+                </div>
+                <div style="background:#FFFFFF; border:1px solid #DBEAFE; border-radius:6px; padding:10px;">
+                    <strong>Bonferroni Correction (&divide; M):</strong> When testing thousands or millions of patterns at once, some will look good purely by chance (like buying a million lottery tickets). Dividing <code>&alpha;</code> by the number of tests <code>M</code> raises the bar so false positives are filtered out.
+                </div>
+                <div style="background:#FFFFFF; border:1px solid #DBEAFE; border-radius:6px; padding:10px;">
+                    <strong>Orthogonal 1-to-1 Matching:</strong> Each G-vector in a sample is an independent process, so an ES maps to at most one G-vector per sample, and each G-vector maps to at most one ES — never mixing markers across two G-vectors in the same sample.
+                </div>
+                <div style="background:#FFFFFF; border:1px solid #DBEAFE; border-radius:6px; padding:10px;">
+                    <strong>Significance Level (&alpha;<sub>L</sub>, &alpha;<sub>r</sub>):</strong> Maximum false-positive probability allowed (default <code>0.05</code> = 5%). Lower values enforce stricter statistical filtering.
+                </div>
+                <div style="background:#FFFFFF; border:1px solid #DBEAFE; border-radius:6px; padding:10px;">
+                    <strong>R² &amp; Compression Loss (&Delta;R²):</strong> <code>R²</code> (0 to 1) measures how well the selected signatures reconstruct the original data. <code>&Delta;R²</code> is the drop relative to full reconstruction — closer to 0 means higher fidelity.
                 </div>
             </div>
         </div>
@@ -537,9 +725,9 @@ def get_step1_guide_html(lang='en'):
             <div style="border:1px solid #CBD5E1; border-radius:8px; padding:14px; background:#F8FAFC;">
                 <h3 style="margin:0 0 8px 0; font-size:1.05rem; color:#0F172A;">🚀 Workflow in Step 2 (Analysis Workbench)</h3>
                 <ol style="padding-left:18px; margin:0; font-size:0.9rem; line-height:1.65;">
-                    <li><strong>Upload &amp; Pre-Flight Dataset Check:</strong> Automatically inspects uploaded files and reports detected datasets, G-vectors, total &amp; shared features across datasets, and estimated runtime before execution.</li>
-                    <li><strong>Configure Parameters &amp; Run:</strong> Set sequence length bounds, Geometric Elbow tail bounds (Min/Max Tail %), minimum dataset recurrence, and mining mode.</li>
-                    <li><strong>Interactive Visualizations &amp; Streamlined Deliverables:</strong> View ES coverage bar charts, Conflict-Free Allocation Heatmaps, download the standalone HTML Summary Report, and export the streamlined Master Excel workbook.</li>
+                    <li><strong>Upload &amp; Pre-Flight Check:</strong> Instantly inspects your files and displays datasets, G-vectors, shared markers, and automatically derived statistical parameters.</li>
+                    <li><strong>Confirm Parameters &amp; Run:</strong> Optimal statistical defaults are active out of the box; expand "Advanced Threshold Controls" anytime for granular control over every threshold.</li>
+                    <li><strong>Explore &amp; Download:</strong> View interactive ES coverage charts, Conflict-Free Heatmaps, searchable tables, standalone HTML report, and Master Excel workbook.</li>
                 </ol>
             </div>
         </div>
@@ -553,8 +741,8 @@ def get_param_headers_html(lang='en'):
         p_len_alpha = f'<div class="param-header rtl-box" style="direction:rtl;">רמת מובהקות לאורך חתימה (&alpha;<sub>L</sub>) {info_icon("קובע את האורך המינימלי L_min במצב אוטומטי: האורך הקצר ביותר שבו ההסתברות שחתימה אקראית תתאים לדגימה סתם במקרה קטנה או שווה ל-alpha_L (max P_ds <= alpha_L). ערך קטן יותר (למשל 0.01) מחמיר ודורש חתימות ארוכות יותר; ערך אופטימלי מומלץ: 0.05.")}</div>'
         p_min_len = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מינימלי (Min Length / L<sub>min</sub>) {info_icon("מספר החלבונים או הגנים המינימלי בחתימת ES אחת (במצב ידני). חתימה קצרה מדי (למשל 2) עלולה להיווצר במקרה; חתימה ארוכה מדי מקטינה כיסוי. לחיצה על הצב ערכים אופטימליים ממלאת כאן אוטומטית את הערך המומלץ לדאטה שלך.")}</div>'
         p_max_len = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מקסימלי (Max Length / L<sub>max</sub>) {info_icon("מספר החלבונים או הגנים המקסימלי בחתימת ES אחת (במצב ידני). במצב אוטומטי נקבע לבד לגודל הזנב הכי גדול בדאטה (max_tail) ללא חיתוך שרירותי.")}</div>'
-        p_rec_alpha = f'<div class="param-header rtl-box" style="direction:rtl;">רמת מובהקות לחזרתיות (&alpha;<sub>r</sub>) {info_icon("קובע את סף החזרתיות המינימלי r_min במצב אוטומטי: מספר הדגימות הקטן ביותר שבו ההסתברות שחתימה אקראית תופיע במקרה קטנה או שווה לסף (alpha_r / M עם בונפרוני, או alpha_r בלי בונפרוני). ערך קטן יותר מחמיר ודורש יותר דגימות; ערך אופטימלי מומלץ: 0.05.")}</div>'
-        p_bonf = f'<div class="param-header rtl-box" style="direction:rtl;">תיקון בונפרוני לריבוי בדיקות (Bonferroni &divide; M) {info_icon("כשמסומן (מומלץ ואופטימלי): מחלק את alpha_r במספר החתימות המועמדות שנבדקו (M) כדי למנוע צירופי מקרים כשבודקים אלפי או מיליוני חתימות. כשכבוי: בודק מול alpha_r ישירות ללא חלוקה ב-M — מקל את הסף ומאפשר לזהות יותר דפוסים גישושיים.")}</div>'
+        p_rec_alpha = f'<div class="param-header rtl-box" style="direction:rtl;">רמת מובהקות לחזרתיות (&alpha;<sub>r</sub>) {info_icon("קובע אוטומטית לכל אורך L בכמה דגימות חתימה חייבת להופיע כדי שלא תיחשב מקרית (חישוב מדויק של הסיכוי למספר התאמות מקריות בין הדגימות — פואסון-בינומי). ערך קטן יותר מחמיר ודורש יותר דגימות; ערך אופטימלי מומלץ: 0.05 (5%).")}</div>'
+        p_bonf = f'<div class="param-header rtl-box" style="direction:rtl;">תיקון בונפרוני <span class="ltr-span">(Bonferroni &divide; M)</span> {info_icon("תיקון בונפרוני: כשבודקים אלפי או מיליוני חתימות בבת אחת, חלקן יופיעו בכמה דגימות סתם ממזל (כמו למלא מיליון כרטיסי לוטו). כשמסומן (מומלץ): מחלק את alpha_r במספר החתימות שנבדקו (M) כדי לסנן צירופי מקרים. כשכבוי: מקל את הסף לחקירה גישושית.")}</div>'
         p_min_rec = f'<div class="param-header rtl-box" style="direction:rtl;">חזרתיות מינימלית בין דגימות (Min Recurrence / r<sub>min</sub>) {info_icon("מספר הדגימות השונות המינימלי שבהן חתימת ES חייבת להופיע (במצב ידני, לכל היותר וקטור G אחד לכל דגימה). האלגוריתם עוצר ברגע שאין עוד חתימה שמופיעה בלפחות r_min דגימות. ערך נמוך (2) נותן כיסוי גישושי מקסימלי; ערך גבוה משאיר רק דפוסי ליבה אוניברסליים.")}</div>'
         p_min_tail = f'<div class="param-header rtl-box" style="direction:rtl;">אחוז זנב מינימלי (Min Tail %) {info_icon("חסם תחתון (באחוזים) לגודל כל צד של הזנב (חיובי ושלילי בנפרד) באלגוריתם המרפק הגיאומטרי האוטומטי (find_tails_geometric). מבטיח שלכל וקטור G יזוהו לפחות הסמנים הקיצוניים ביותר. ערך אופטימלי של המעבדה: 0.5%.")}</div>'
         p_max_tail = f'<div class="param-header rtl-box" style="direction:rtl;">אחוז זנב מקסימלי (Max Tail %) {info_icon("חסם עליון (באחוזים) לגודל כל צד של הזנב באלגוריתם המרפק הגיאומטרי (find_tails_geometric). מונע מזנב להתרחב יתר על המידה לתוך רעש הרקע. ערך נמוך יותר יוצר זנבות קצרים וממוקדים יותר; ערך אופטימלי של המעבדה: 20.0%.")}</div>'
@@ -564,8 +752,8 @@ def get_param_headers_html(lang='en'):
         p_len_alpha = f'<div class="param-header">Length Significance Level (&alpha;<sub>L</sub>) {info_icon("Controls automatic L_min derivation: picks the shortest signature length L where the worst-case chance match per dataset satisfies max P_ds(L) <= alpha_L. Smaller values (e.g. 0.01) enforce longer, stricter signatures. Optimal default: 0.05.")}</div>'
         p_min_len = f'<div class="param-header">Min Sequence Length (L<sub>min</sub>) {info_icon("Minimum number of proteins/genes required in an ES signature (Manual mode). Too short (e.g. 2) risks chance matches; too long reduces coverage. Clicking Apply Optimal Values pre-fills the data-driven optimal L_min here.")}</div>'
         p_max_len = f'<div class="param-header">Max Sequence Length (L<sub>max</sub>) {info_icon("Maximum number of proteins/genes allowed in a single ES signature (Manual mode). In Auto mode, set automatically to the largest tail in your data (max_tail).")}</div>'
-        p_rec_alpha = f'<div class="param-header">Recurrence Significance Level (&alpha;<sub>r</sub>) {info_icon("Controls automatic r_min derivation via exact Poisson-Binomial DP: picks the smallest dataset recurrence r where P(X >= r) <= threshold (alpha_r / M with Bonferroni, or alpha_r unadjusted). Smaller values require higher recurrence. Optimal default: 0.05.")}</div>'
-        p_bonf = f'<div class="param-header">Bonferroni Correction (&divide; M) {info_icon("When enabled (recommended/optimal): divides alpha_r by M (total candidate signatures tested) to strictly control false positives across large search spaces. When disabled: tests against alpha_r directly without dividing by M, yielding a more relaxed exploratory threshold.")}</div>'
+        p_rec_alpha = f'<div class="param-header">Recurrence Significance Level (&alpha;<sub>r</sub>) {info_icon("Automatically sets per-length r_min(L): computes the exact probability of lucky matches across samples (Poisson-Binomial) and requires the signature to beat chance. Smaller values demand more samples. Optimal default: 0.05 (5%).")}</div>'
+        p_bonf = f'<div class="param-header">Bonferroni Correction (&divide; M) {info_icon("Bonferroni correction: when testing thousands or millions of candidates at once, some match by sheer luck (like buying a million lottery tickets). Enabled (recommended): divides alpha_r by M (candidates tested) to block false positives. Disabled: relaxes the bar for exploratory analysis.")}</div>'
         p_min_rec = f'<div class="param-header">Min Dataset Recurrence (r<sub>min</sub>) {info_icon("Minimum number of distinct datasets an ES must match (Manual mode, at most 1 G-vector per sample). Solver stops cleanly once no ES reaches r_min. Lower values (2) maximize exploratory coverage; higher values isolate universal core signatures.")}</div>'
         p_min_tail = f'<div class="param-header">Min Tail % (Geometric Elbow) {info_icon("Lower bound (%) per side (positive and negative separately) for the automatic Geometric Elbow tail detector (find_tails_geometric). Ensures extreme markers are always retained. Optimal lab default: 0.5%.")}</div>'
         p_max_tail = f'<div class="param-header">Max Tail % (Geometric Elbow) {info_icon("Upper bound (%) per side for the automatic Geometric Elbow tail detector (find_tails_geometric). Prevents tails from bleeding into background noise. Optimal lab default: 20.0%.")}</div>'
@@ -658,7 +846,7 @@ def run_precheck_job(
             use_bonferroni=bool(use_bonferroni)
         )
         auto_l_min_str = str(info['auto_l_min']) if info.get('auto_l_min') is not None else f"{info['suggested_min_len']}*"
-        auto_r_min_str = f"&ge;{info['auto_r_min_est']}" if info.get('auto_r_min_est') is not None else "N/A"
+        auto_r_summary = info.get('auto_r_min_summary') or (f">={info['auto_r_min_est']}" if info.get('auto_r_min_est') is not None else "N/A")
         auto_p_str = f"{info['auto_max_p_ds']:.4f}" if info.get('auto_max_p_ds') is not None else "N/A"
         bonf_tag = "Bonf ON" if bool(use_bonferroni) else "Bonf OFF"
         if lang == 'he':
@@ -685,8 +873,9 @@ def run_precheck_job(
                         <div style="font-size:1.2rem; font-weight:800; color:#0F172A; margin-top:4px;">{info['min_tail_len']} / {info['median_tail_len']} / {info['max_tail_len']}</div>
                     </div>
                     <div style="background:#FFFFFF; border:1px solid #93C5FD; border-radius:8px; padding:10px;">
-                        <div style="font-size:0.78rem; color:#1E40AF; font-weight:bold;">פרמטרים סטטיסטיים (Auto) {info_icon("ערכי L_min, L_max ו-r_min משוער שנגזרו אוטומטית מהדאטה ברמת מובהקות alpha. r_min הסופי מחושב בדיוק לאחר כריית המועמדים M.")}</div>
-                        <div style="font-size:1.15rem; font-weight:800; color:#1D4ED8; margin-top:4px;">L={auto_l_min_str}&ndash;{info['auto_l_max']} | r{auto_r_min_str} (P<sub>ds</sub>={auto_p_str})</div>
+                        <div style="font-size:0.78rem; color:#1E40AF; font-weight:bold;">פרמטרים סטטיסטיים (Auto) {info_icon("טווח האורך (L_min-L_max) וסף החזרתיות המשוער לכל אורך r_min(L) שנגזרו מהדאטה. הסף המדויק נקבע לאחר ספירת המועמדים M.")}</div>
+                        <div style="font-size:0.98rem; font-weight:800; color:#1D4ED8; margin-top:4px;">L={auto_l_min_str}&ndash;{info['auto_l_max']} | {auto_r_summary}</div>
+                        <div style="font-size:0.74rem; color:#475569; margin-top:2px;">max P<sub>ds</sub>={auto_p_str}</div>
                     </div>
                     <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
                         <div style="font-size:0.78rem; color:#475569; font-weight:bold;">3. הערכת זמן ריצה צפוי {info_icon("הערכת זמן הריצה של אלגוריתם הכרייה וה-Greedy Set Cover על בסיס כמות הדאטה-סטים ווקטורי ה-G.")}</div>
@@ -718,8 +907,9 @@ def run_precheck_job(
                     <div style="font-size:1.2rem; font-weight:800; color:#0F172A; margin-top:4px;">{info['min_tail_len']} / {info['median_tail_len']} / {info['max_tail_len']}</div>
                 </div>
                 <div style="background:#FFFFFF; border:1px solid #93C5FD; border-radius:8px; padding:10px;">
-                    <div style="font-size:0.78rem; color:#1E40AF; font-weight:bold;">Auto Statistical Preview {info_icon("Data-driven L_min, L_max (= max tail), and estimated Bonferroni r_min at the selected alpha. Exact r_min is finalized after mining M candidates.")}</div>
-                    <div style="font-size:1.15rem; font-weight:800; color:#1D4ED8; margin-top:4px;">L={auto_l_min_str}&ndash;{info['auto_l_max']} | r{auto_r_min_str} (P<sub>ds</sub>={auto_p_str})</div>
+                    <div style="font-size:0.78rem; color:#1E40AF; font-weight:bold;">Auto Statistical Preview {info_icon("Data-driven length range (L_min-L_max) and estimated per-length recurrence thresholds r_min(L). Exact r_min(L) is finalized after mining M candidates.")}</div>
+                    <div style="font-size:0.98rem; font-weight:800; color:#1D4ED8; margin-top:4px;">L={auto_l_min_str}&ndash;{info['auto_l_max']} | {auto_r_summary}</div>
+                    <div style="font-size:0.74rem; color:#475569; margin-top:2px;">max P<sub>ds</sub>={auto_p_str}</div>
                 </div>
                 <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
                     <div style="font-size:0.78rem; color:#475569; font-weight:bold;">3. Estimated Runtime {info_icon("Estimated wall-clock time to complete candidate ES mining, greedy Set Cover optimization, and R² evaluation.")}</div>
@@ -868,7 +1058,6 @@ def format_summary_cards_html(summary, min_len, max_len, min_tail_pct=0.5, max_t
     """
 
 
-@_hf_gpu_decorator
 def execute_pipeline_job(
     uploaded_files,
     min_len=3,
@@ -1143,7 +1332,7 @@ def build_app():
                             label="Enable Bonferroni Correction (alpha_r / M)"
                         )
 
-                sec_tail_title = gr.Markdown("#### C. Geometric Elbow Tail Bounds, Mining Engine & Strategy Benchmark")
+                sec_tail_title = gr.HTML('<h4 style="margin:8px 0 4px 0; color:#0F172A;">C. Geometric Elbow Tail Bounds, Mining Engine &amp; Strategy Benchmark</h4>')
                 with gr.Row():
                     with gr.Column():
                         p_min_tail_hdr = gr.HTML(p_mint_init)
@@ -1157,6 +1346,7 @@ def build_app():
                             value=20.0, minimum=1.0, maximum=50.0, step=1.0,
                             show_label=False
                         )
+                with gr.Row():
                     with gr.Column():
                         p_mining_hdr = gr.HTML(p_mine_init)
                         mining_strategy_input = gr.Dropdown(
@@ -1340,10 +1530,10 @@ def build_app():
                     ),
                     gr.update(label="הפעל תיקון בונפרוני לריבוי השוואות (alpha_r / M)"),
                     gr.update(label="⚙️ הגדרות ספים מתקדמות (alpha_L, alpha_r, בונפרוני, זנבות, סף כרייה והשוואת 5 אסטרטגיות)"),
-                    "#### ג. גבולות זנב גיאומטרי, מנוע כרייה והשוואת אסטרטגיות",
+                    '<h4 class="rtl-box" style="direction:rtl; text-align:right; margin:8px 0 4px 0; color:#0F172A;">ג. גבולות זנב גיאומטרי, מנוע כרייה והשוואת אסטרטגיות</h4>',
                     gr.update(label="הרץ השוואה של כל 5 אסטרטגיות העוגן (כבוי כברירת מחדל — חוסך ~80% מזמן הפתרון)"),
                     p_la, p_minl, p_maxl, p_ra, p_bonf, p_minr, p_mint, p_maxt, p_mine, p_elim,
-                    gr.update(value="▶ הרץ אלגוריתם Set Cover חמדן והפק קבצי פלט"),
+                    gr.update(value="▶ הרץ אנליזה והפק קבצי פלט ודוחות"),
                     get_deliverables_info_html("he")
                 )
             return (
@@ -1379,7 +1569,7 @@ def build_app():
                 ),
                 gr.update(label="Enable Bonferroni Correction (alpha_r / M)"),
                 gr.update(label="⚙️ Advanced Threshold Controls (α_L, α_r, Bonferroni, Elbow Tails, Exact Limit & 5-Strategy Benchmark)"),
-                "#### C. Geometric Elbow Tail Bounds, Mining Engine & Strategy Benchmark",
+                '<h4 style="margin:8px 0 4px 0; color:#0F172A;">C. Geometric Elbow Tail Bounds, Mining Engine &amp; Strategy Benchmark</h4>',
                 gr.update(label="Run all 5 Anchor Strategies benchmark (off by default for ~5x faster solving; only Hybrid is needed for primary results)"),
                 p_la, p_minl, p_maxl, p_ra, p_bonf, p_minr, p_mint, p_maxt, p_mine, p_elim,
                 gr.update(value="▶ Run Greedy Set Cover Analysis & Generate Deliverables"),
@@ -1422,9 +1612,36 @@ def build_app():
             ]
         )
 
-        # Main Execution Button
+        # Main Execution Button (clean single-pass inputs with zero duplicate Gradio bindings)
+        @_hf_gpu_decorator
+        def _run_from_ui(
+            files, min_l, max_l, min_tp, max_tp, min_r, mining_str, cur_lang,
+            l_mode, r_mode, a_l, a_r, bonf_flag, exact_lim, all_strats,
+            progress=gr.Progress(track_tqdm=False)
+        ):
+            return execute_pipeline_job(
+                uploaded_files=files,
+                min_len=min_l,
+                max_len=max_l,
+                min_tail_pct=min_tp,
+                max_tail_pct=max_tp,
+                min_rec=min_r,
+                mining_strategy_input=mining_str,
+                lang=cur_lang,
+                param_mode=l_mode,
+                alpha=a_l,
+                length_mode=l_mode,
+                recurrence_mode=r_mode,
+                alpha_length=a_l,
+                alpha_recurrence=a_r,
+                use_bonferroni=bonf_flag,
+                exact_subset_limit=exact_lim,
+                run_all_strategies=all_strats,
+                progress=progress
+            )
+
         run_btn.click(
-            fn=execute_pipeline_job,
+            fn=_run_from_ui,
             inputs=[
                 upload_input,
                 min_len_input,
@@ -1434,8 +1651,6 @@ def build_app():
                 min_rec_input,
                 mining_strategy_input,
                 lang_state,
-                length_mode_radio,
-                alpha_length_input,
                 length_mode_radio,
                 rec_mode_radio,
                 alpha_length_input,
