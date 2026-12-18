@@ -194,6 +194,82 @@ def compute_min_recurrence(p_ds, n_candidates, alpha=0.05, use_bonferroni=True):
     return None, tail
 
 
+def compute_min_recurrence_per_length(
+    tail_sizes_per_dataset,
+    n_proteins,
+    lengths,
+    n_candidates,
+    alpha=0.05,
+    use_bonferroni=True
+):
+    """
+    Computes the statistically significant minimal recurrence r_min(L) separately for each
+    candidate ES length L in `lengths`, using that length's true chance-match probability P_ds(L)
+    while controlling Family-Wise Error Rate across all `n_candidates` (M) tested signatures.
+    Longer signatures have dramatically lower P_ds(L) and therefore are not unfairly penalized
+    by the stricter recurrence threshold needed for shorter signatures.
+    Returns (r_min_by_len, p_val_by_len).
+    """
+    r_min_by_len = {}
+    p_val_by_len = {}
+    for L in sorted(set(int(x) for x in lengths)):
+        p_ds_l = compute_p_ds_for_length(tail_sizes_per_dataset, n_proteins, L)
+        r_l, p_tail_l = compute_min_recurrence(
+            p_ds_l, n_candidates=max(1, int(n_candidates)), alpha=alpha, use_bonferroni=use_bonferroni
+        )
+        r_min_by_len[L] = r_l
+        p_val_by_len[L] = p_tail_l.get(r_l) if r_l is not None else p_tail_l.get(len(p_ds_l))
+    return r_min_by_len, p_val_by_len
+
+
+def format_r_min_by_len(r_min_by_len, total_rois):
+    """Formats a compact human-readable summary of per-length r_min(L), e.g. 'L4>=9, L5>=5, L6+>=2'."""
+    if not r_min_by_len:
+        return "N/A"
+    items = sorted(r_min_by_len.items())
+    parts = []
+    i = 0
+    while i < len(items):
+        L_start, r_val = items[i]
+        j = i
+        while j + 1 < len(items) and items[j + 1][1] == r_val:
+            j += 1
+        L_end = items[j][0]
+        r_str = f">={r_val}" if (r_val is not None and r_val <= total_rois) else "None"
+        if L_start == L_end:
+            parts.append(f"L{L_start}:{r_str}")
+        elif j == len(items) - 1:
+            parts.append(f"L{L_start}+:{r_str}")
+        else:
+            parts.append(f"L{L_start}-{L_end}:{r_str}")
+        i = j + 1
+    return ", ".join(parts)
+
+
+# Bounded in-memory LRU cache for parsed SA datasets (avoids double-parsing between Pre-Check and Run)
+_INGEST_CACHE = {}
+_INGEST_CACHE_ORDER = []
+_INGEST_CACHE_MAX = 3
+
+
+def _build_ingest_cache_key(file_paths, folder_path, min_tail_pct, max_tail_pct):
+    sig = []
+    if file_paths:
+        for p in sorted(file_paths):
+            try:
+                st = os.stat(p)
+                sig.append((os.path.abspath(p), int(st.st_mtime), int(st.st_size)))
+            except OSError:
+                sig.append((str(p), 0, 0))
+    if folder_path:
+        try:
+            st = os.stat(folder_path)
+            sig.append(("DIR:" + os.path.abspath(folder_path), int(st.st_mtime), 0))
+        except OSError:
+            sig.append(("DIR:" + str(folder_path), 0, 0))
+    return (tuple(sig), round(float(min_tail_pct), 4), round(float(max_tail_pct), 4))
+
+
 def compute_es_g_fit(es_dict, g):
     """
     Quantifies how tightly a matched G-vector `g` represents candidate signature `es_dict`
@@ -818,6 +894,11 @@ def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_over
     all_roi_info = {}
     skipped_invalid = 0
 
+    cache_key = _build_ingest_cache_key(file_paths, folder_path, min_tail_pct, max_tail_pct)
+    if cache_key in _INGEST_CACHE:
+        cached_rois, cached_gs = _INGEST_CACHE[cache_key]
+        return cached_rois, cached_gs
+
     auxiliary_tail_names = {'g_tail_4_proteins.xlsx', 'g_tail_4_proteins.xls'}
 
     def _register_sample(sample_name, s_info, s_g_vecs):
@@ -955,6 +1036,12 @@ def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_over
 
     if not all_g_data:
         raise ValueError("Could not extract any valid G-vectors from the provided files. Please verify that the Excel sheets match Format A (Gvalues/Lambavalues or paired G.xlsx/L.xlsx) or Format B (G1+/G1- Tails).")
+
+    _INGEST_CACHE[cache_key] = (all_roi_info, all_g_data)
+    _INGEST_CACHE_ORDER.append(cache_key)
+    while len(_INGEST_CACHE_ORDER) > _INGEST_CACHE_MAX:
+        old_k = _INGEST_CACHE_ORDER.pop(0)
+        _INGEST_CACHE.pop(old_k, None)
 
     return all_roi_info, all_g_data
 
@@ -1558,6 +1645,7 @@ def run_user_pipeline(
     alpha_recurrence=None,
     use_bonferroni=True,
     exact_subset_limit=3500000,
+    run_all_strategies=False,
     output_dir='output',
     progress_callback=None
 ):
@@ -1667,50 +1755,66 @@ def run_user_pipeline(
 
     total_mined = len(seen_combos)
     bonferroni_threshold = (alpha_rec / max(1, total_mined)) if use_bonferroni else alpha_rec
+    candidate_lengths = sorted({len(ct) for ct in seen_combos.keys()}) or list(range(min_es_length, max_es_length + 1))
 
     if eff_rec_mode == 'Auto':
-        stat_r_min, stat_p_tail = compute_min_recurrence(
-            stat_p_ds, n_candidates=max(1, total_mined), alpha=alpha_rec, use_bonferroni=use_bonferroni
+        raw_r_by_len, p_val_by_len = compute_min_recurrence_per_length(
+            tail_sizes_per_ds,
+            n_proteins=n_proteins,
+            lengths=candidate_lengths,
+            n_candidates=max(1, total_mined),
+            alpha=alpha_rec,
+            use_bonferroni=use_bonferroni
         )
-        if total_rois == 1:
-            eff_min_recurrence = 1
-            p_val_at_r_min = stat_p_tail.get(1)
-        elif stat_r_min is not None:
-            eff_min_recurrence = max(2, int(stat_r_min))
-            p_val_at_r_min = stat_p_tail.get(eff_min_recurrence)
-        else:
-            eff_min_recurrence = total_rois + 1
-            p_val_at_r_min = stat_p_tail.get(total_rois)
+        r_min_by_len = {}
+        for L, r_l in raw_r_by_len.items():
+            if total_rois == 1:
+                r_min_by_len[L] = 1
+            elif r_l is not None:
+                r_min_by_len[L] = max(2, int(r_l))
+            else:
+                r_min_by_len[L] = total_rois + 1
+
+        achievable_rs = [r for r in r_min_by_len.values() if r <= total_rois]
+        eff_min_recurrence = r_min_by_len.get(min_es_length, min(achievable_rs) if achievable_rs else total_rois + 1)
+        p_val_at_r_min = p_val_by_len.get(min_es_length)
+        r_min_summary = format_r_min_by_len(r_min_by_len, total_rois)
+
+        if not achievable_rs and total_rois > 1:
             corr_lbl = "Bonferroni (alpha/M)" if use_bonferroni else "unadjusted alpha"
+            p_disp = f"{p_val_at_r_min:.2e}" if p_val_at_r_min is not None else "N/A"
             extra_msg = (
                 f"Even recurrence across all {total_rois} dataset(s) did not pass {corr_lbl} significance "
-                f"(P(X>={total_rois})={p_val_at_r_min:.2e} > {bonferroni_threshold:.2e}). "
+                f"(P(X>={total_rois})={p_disp} > {bonferroni_threshold:.2e}). "
                 f"Switch Recurrence to Manual, disable Bonferroni, or raise alpha_r to inspect exploratory patterns."
             )
             stat_note = (stat_note + " " + extra_msg).strip()
         log(
             f"Mined {total_mined:,} candidate signatures via {resolved_mining_mode}. "
-            f"Auto Recurrence r_min={eff_min_recurrence if eff_min_recurrence <= total_rois else 'None (unachievable)'} "
+            f"Auto Per-Length Recurrence: {r_min_summary} "
             f"(Bonferroni={'ON' if use_bonferroni else 'OFF'}, threshold={bonferroni_threshold:.2e}).",
             0.40
         )
     else:
         eff_min_recurrence = 1 if total_rois == 1 else min_g_recurrence
+        r_min_by_len = {L: eff_min_recurrence for L in candidate_lengths}
         _, stat_p_tail = compute_min_recurrence(
             stat_p_ds, n_candidates=max(1, total_mined), alpha=alpha_rec, use_bonferroni=use_bonferroni
         )
         p_val_at_r_min = stat_p_tail.get(eff_min_recurrence)
+        r_min_summary = f">={eff_min_recurrence} (Manual)"
         log(f"Mined {total_mined:,} candidate signatures via {resolved_mining_mode} (Manual r_min={eff_min_recurrence}).", 0.40)
 
     # Map gkey -> g_idx for O(1) exact hit construction
     gkey_to_idx = {g['gkey']: g['g_idx'] for g in g_data}
 
-    # 1. Export ES_Combinations.csv (Strictly filtered to recurring combinations in >= eff_min_recurrence distinct datasets)
+    # 1. Export ES_Combinations.csv (Strictly filtered to recurring combinations in >= r_min(L) distinct datasets)
     combo_records = []
     for ct, gkeys in seen_combos.items():
+        req_r = r_min_by_len.get(len(ct), eff_min_recurrence)
         unique_gkeys = sorted(set(gkeys))
         distinct_ds = {g_data[gkey_to_idx[gk]]['roi'] for gk in unique_gkeys if gk in gkey_to_idx}
-        if len(distinct_ds) >= eff_min_recurrence:
+        if len(distinct_ds) >= req_r:
             cd = dict(ct)
             combo_records.append({
                 'Length': len(cd),
@@ -1734,11 +1838,12 @@ def run_user_pipeline(
     eligible_modules = []
 
     for ct, glist in seen_combos.items():
+        req_r = r_min_by_len.get(len(ct), eff_min_recurrence)
         gidxs = {gkey_to_idx[gk] for gk in glist if gk in gkey_to_idx}
         if not gidxs:
             continue
         distinct_rois = {g_data[gi]['roi'] for gi in gidxs}
-        if len(distinct_rois) < eff_min_recurrence:
+        if len(distinct_rois) < req_r:
             continue
 
         mod_dict = dict(ct)
@@ -1753,7 +1858,7 @@ def run_user_pipeline(
                 fit_scores[gi] = compute_es_g_fit(mod_dict, g)
                 hits_by_roi[g['roi']].append(gi)
 
-        if len(hits_by_roi) < eff_min_recurrence:
+        if len(hits_by_roi) < req_r:
             continue
 
         # Pre-sort candidate Gs inside each dataset strictly by Best-Fit to the ES:
@@ -1778,6 +1883,7 @@ def run_user_pipeline(
             'ct': ct,
             'mod': mod_dict,
             'len': len(mod_dict),
+            'req_r': req_r,
             'hits': hits,
             'fit_scores': fit_scores,
             'roi_groups': roi_groups,
@@ -1786,7 +1892,7 @@ def run_user_pipeline(
         })
 
     # 2. Evaluate Anchor Strategies (Strict Full-ES Containment + 1-to-1 Orthogonal Matching + Best-Fit Representative Selection)
-    log(f"Evaluating Greedy Set Cover across {len(eligible_modules):,} exact recurring modules (r >= {eff_min_recurrence})...", 0.55)
+    log(f"Evaluating Greedy Set Cover across {len(eligible_modules):,} exact recurring modules ({r_min_summary})...", 0.55)
     def evaluate_strategy(name, seed_filter, scoring_func):
         t_strat = time.time()
         covered = set()
@@ -1820,7 +1926,7 @@ def run_user_pipeline(
                 if not seed_filter(m):
                     continue
                 ng = pick_one_per_roi(m, covered)
-                if len(ng) < eff_min_recurrence:
+                if len(ng) < m['req_r']:
                     continue
                 sc = scoring_func(m, ng)
                 mean_fit = sum(m['fit_scores'][gi][0] for gi in ng) / len(ng)
@@ -1858,7 +1964,7 @@ def run_user_pipeline(
             if mid in used_mids:
                 continue
             ng = pick_one_per_roi(m, covered)
-            if len(ng) < eff_min_recurrence:
+            if len(ng) < m['req_r']:
                 continue
             cur_ng[mid] = ng
             sc = scoring_func(m, ng)
@@ -1869,16 +1975,16 @@ def run_user_pipeline(
 
         heapq.heapify(heap)
 
-        # Stop immediately when no remaining ES recurs in >= eff_min_recurrence distinct datasets (no forced 100% fill)
+        # Stop immediately when no remaining ES recurs in >= req_r distinct datasets (no forced 100% fill)
         while heap and len(covered) < total_g:
             neg_sc, neg_fit, neg_len, mid, ver = heapq.heappop(heap)
             if ver != version[mid] or mid in used_mids:
                 continue
             best_new = cur_ng[mid]
-            if not best_new or len(best_new) < eff_min_recurrence:
+            best_mod = eligible_modules[mid]
+            if not best_new or len(best_new) < best_mod['req_r']:
                 continue
 
-            best_mod = eligible_modules[mid]
             best_new_set = set(best_new)
             covered.update(best_new_set)
             used_mids.add(mid)
@@ -1908,7 +2014,7 @@ def run_user_pipeline(
                 version[d_mid] += 1
                 dm = eligible_modules[d_mid]
                 ng = pick_one_per_roi(dm, covered)
-                if len(ng) < eff_min_recurrence:
+                if len(ng) < dm['req_r']:
                     cur_ng[d_mid] = None
                     continue
                 cur_ng[d_mid] = ng
@@ -1970,37 +2076,39 @@ def run_user_pipeline(
         }
 
     strategies_eval = []
-    # 1. SVD Variance Driver
-    strategies_eval.append(evaluate_strategy(
-        "1. SVD Variance Driver", None,
-        lambda m, new_g: sum(g_data[gi]['weight'] for gi in new_g)
-    ))
-    # 2. Max Frequency / Universality
-    strategies_eval.append(evaluate_strategy(
-        "2. Max Frequency / Universality", None,
-        lambda m, new_g: float(len(new_g))
-    ))
-    # 3. Deep Specificity
-    mid_len = max(5, (min_es_length + max_es_length) // 2)
-    strategies_eval.append(evaluate_strategy(
-        "3. Deep Specificity", None,
-        lambda m, new_g: sum(g_data[gi]['weight'] for gi in new_g) * (1.5 if m['len'] >= mid_len else 1.0)
-    ))
-    # 4. Dominant Co-expression Seed
-    pair_counts = defaultdict(int)
-    for g in g_data:
-        prots_sample = sorted(g['prots'])[:40]  # Bound pairwise scan for 20k gene speed
-        for p1, p2 in combinations(prots_sample, 2):
-            if g['signs'][p1] == g['signs'][p2]:
-                pair_counts[(p1, p2)] += 1
-    top_pair = max(pair_counts.items(), key=lambda x: x[1])[0] if pair_counts else None
-    seed_func = (lambda m: top_pair[0] in m['mod'] and top_pair[1] in m['mod']) if top_pair else None
-    strategies_eval.append(evaluate_strategy(
-        f"4. Dominant Seed ({top_pair[0]} & {top_pair[1]})" if top_pair else "4. Dominant Co-expression Seed",
-        seed_func,
-        lambda m, new_g: sum(g_data[gi]['weight'] for gi in new_g) * np.sqrt(len(new_g))
-    ))
-    # 5. Hybrid Multi-Objective (Variance x Count)
+    if run_all_strategies:
+        # 1. SVD Variance Driver
+        strategies_eval.append(evaluate_strategy(
+            "1. SVD Variance Driver", None,
+            lambda m, new_g: sum(g_data[gi]['weight'] for gi in new_g)
+        ))
+        # 2. Max Frequency / Universality
+        strategies_eval.append(evaluate_strategy(
+            "2. Max Frequency / Universality", None,
+            lambda m, new_g: float(len(new_g))
+        ))
+        # 3. Deep Specificity
+        mid_len = max(5, (min_es_length + max_es_length) // 2)
+        strategies_eval.append(evaluate_strategy(
+            "3. Deep Specificity", None,
+            lambda m, new_g: sum(g_data[gi]['weight'] for gi in new_g) * (1.5 if m['len'] >= mid_len else 1.0)
+        ))
+        # 4. Dominant Co-expression Seed (rank by loading magnitudes, not alphabetical slice)
+        pair_counts = defaultdict(int)
+        for g in g_data:
+            mags = g.get('magnitudes', {})
+            prots_sample = sorted(g['prots'], key=lambda p: (-mags.get(p, 1.0), p))[:40]
+            for p1, p2 in combinations(sorted(prots_sample), 2):
+                if g['signs'][p1] == g['signs'][p2]:
+                    pair_counts[(p1, p2)] += 1
+        top_pair = max(pair_counts.items(), key=lambda x: x[1])[0] if pair_counts else None
+        seed_func = (lambda m: top_pair[0] in m['mod'] and top_pair[1] in m['mod']) if top_pair else None
+        strategies_eval.append(evaluate_strategy(
+            f"4. Dominant Seed ({top_pair[0]} & {top_pair[1]})" if top_pair else "4. Dominant Co-expression Seed",
+            seed_func,
+            lambda m, new_g: sum(g_data[gi]['weight'] for gi in new_g) * np.sqrt(len(new_g))
+        ))
+    # Winning / Default Strategy: Hybrid Multi-Objective (Variance x Count)
     hybrid_res = evaluate_strategy(
         "5. Hybrid Multi-Objective (Variance x Count)", None,
         lambda m, new_g: sum(g_data[gi]['weight'] for gi in new_g) * np.sqrt(len(new_g))
@@ -2061,7 +2169,7 @@ def run_user_pipeline(
     ws_sum.append(['Max Chance Match Per Dataset P_ds(L_min)', f"{max_p_ds_val:.6f}" if max_p_ds_val is not None else 'N/A'])
     ws_sum.append(['Candidate Signatures Tested (M)', total_mined])
     ws_sum.append(['Multiple-Testing Correction', f"Bonferroni (alpha_r / M = {bonferroni_threshold:.3e})" if use_bonferroni else f"Unadjusted (alpha_r = {bonferroni_threshold:.3e})"])
-    ws_sum.append(['Min Distinct Dataset Recurrence (r_min)', eff_min_recurrence if eff_min_recurrence <= total_rois else f"None (> {total_rois})"])
+    ws_sum.append(['Min Distinct Dataset Recurrence (r_min)', r_min_summary])
     ws_sum.append(['Chance Recurrence Tail P(X >= r_min)', f"{p_val_at_r_min:.3e}" if p_val_at_r_min is not None else 'N/A'])
     ws_sum.append(['Total Datasets Analyzed', total_rois])
     ws_sum.append(['Datasets Covered (>= 1 ES)', f"{target_strat['Datasets_Covered']} / {total_rois} ({target_strat['Datasets_Covered_%']}%)"])
@@ -2270,6 +2378,9 @@ def run_user_pipeline(
         'min_es_length': min_es_length,
         'max_es_length': max_es_length,
         'min_g_recurrence': eff_min_recurrence if eff_min_recurrence <= total_rois else None,
+        'r_min_by_len': {L: (r if r <= total_rois else None) for L, r in r_min_by_len.items()},
+        'r_min_summary': r_min_summary,
+        'run_all_strategies': bool(run_all_strategies),
         'max_p_ds': max_p_ds_val,
         'n_candidates_tested': total_mined,
         'bonferroni_threshold': bonferroni_threshold,
