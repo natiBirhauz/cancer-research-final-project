@@ -548,24 +548,34 @@ def get_step1_guide_html(lang='en'):
 
 
 def get_param_headers_html(lang='en'):
-    """Returns HTML labels with ⓘ hover tooltips for the Execution Parameters."""
+    """Returns rich HTML labels with detailed ⓘ hover tooltips for every controllable threshold."""
     if lang == 'he':
-        p0 = f'<div class="param-header rtl-box" style="direction:rtl;">רמת מובהקות סטטיסטית (&alpha;) {info_icon("רמת המובהקות הסטטיסטית המשמשת במצב Auto לגזירה אוטומטית של אורך ES מינימלי (max P_ds <= alpha) וסף החזרתיות המינימלי עם תיקון בונפרוני (alpha / M). ברירת מחדל: 0.05.")}</div>'
-        p1 = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מינימלי (Min Sequence Length) {info_icon("מספר החלבונים או הגנים המינימלי שייכלל בכל חתימת ES (במצב Manual).")}</div>'
-        p2 = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מקסימלי (Max Sequence Length) {info_icon("מספר החלבונים או הגנים המקסימלי בחתימת ES בודדת (במצב Manual). במצב Auto נקבע אוטומטית לגודל הזנב המקסימלי.")}</div>'
-        p3 = f'<div class="param-header rtl-box" style="direction:rtl;">אחוז זנב מינימלי (Min Tail %) {info_icon("חסם תחתון (באחוזים) לגודל כל זנב באלגוריתם המרפק הגיאומטרי האוטומטי (find_tails_geometric). ברירת מחדל של המעבדה: 0.5%.")}</div>'
-        p4 = f'<div class="param-header rtl-box" style="direction:rtl;">אחוז זנב מקסימלי (Max Tail %) {info_icon("חסם עליון (באחוזים) לגודל כל זנב באלגוריתם המרפק הגיאומטרי האוטומטי (find_tails_geometric). ברירת מחדל של המעבדה: 20.0%.")}</div>'
-        p5 = f'<div class="param-header rtl-box" style="direction:rtl;">חזרתיות מינימלית בין דגימות (Min Dataset Recurrence) {info_icon("מספר הדגימות השונות המינימלי שבהן חתימת ES חייבת להופיע (במצב Manual). במצב Auto נקבע סטטיסטית באמצעות תכנות דינמי פואסון-בינומי ותיקון בונפרוני.")}</div>'
-        p6 = f'<div class="param-header rtl-box" style="direction:rtl;">אסטרטגיית כריית חתימות (Candidate Mining Strategy) {info_icon("בחירת שיטת כריית החתימות: Auto (מחשב דינמית את עומס הצירופים sum C(|G|, k); עד 3,500,000 צירופים מריץ מנייה מלאה, ומעבר לכך כריית חיתוכים מהירה), Force Exact Combinatorial (כפיית מנייה קומבינטורית מלאה), או Force Fast Intersection (כפיית כריית חיתוכים זוגיים מהירה עקבית-סימן).")}</div>'
+        p_len_alpha = f'<div class="param-header rtl-box" style="direction:rtl;">רמת מובהקות לאורך חתימה (&alpha;<sub>L</sub>) {info_icon("קובע את האורך המינימלי L_min במצב אוטומטי: האורך הקצר ביותר שבו ההסתברות שחתימה אקראית תתאים לדגימה סתם במקרה קטנה או שווה ל-alpha_L (max P_ds <= alpha_L). ערך קטן יותר (למשל 0.01) מחמיר ודורש חתימות ארוכות יותר; ערך אופטימלי מומלץ: 0.05.")}</div>'
+        p_min_len = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מינימלי (Min Length / L<sub>min</sub>) {info_icon("מספר החלבונים או הגנים המינימלי בחתימת ES אחת (במצב ידני). חתימה קצרה מדי (למשל 2) עלולה להיווצר במקרה; חתימה ארוכה מדי מקטינה כיסוי. לחיצה על הצב ערכים אופטימליים ממלאת כאן אוטומטית את הערך המומלץ לדאטה שלך.")}</div>'
+        p_max_len = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מקסימלי (Max Length / L<sub>max</sub>) {info_icon("מספר החלבונים או הגנים המקסימלי בחתימת ES אחת (במצב ידני). במצב אוטומטי נקבע לבד לגודל הזנב הכי גדול בדאטה (max_tail) ללא חיתוך שרירותי.")}</div>'
+        p_rec_alpha = f'<div class="param-header rtl-box" style="direction:rtl;">רמת מובהקות לחזרתיות (&alpha;<sub>r</sub>) {info_icon("קובע את סף החזרתיות המינימלי r_min במצב אוטומטי: מספר הדגימות הקטן ביותר שבו ההסתברות שחתימה אקראית תופיע במקרה קטנה או שווה לסף (alpha_r / M עם בונפרוני, או alpha_r בלי בונפרוני). ערך קטן יותר מחמיר ודורש יותר דגימות; ערך אופטימלי מומלץ: 0.05.")}</div>'
+        p_bonf = f'<div class="param-header rtl-box" style="direction:rtl;">תיקון בונפרוני לריבוי בדיקות (Bonferroni &divide; M) {info_icon("כשמסומן (מומלץ ואופטימלי): מחלק את alpha_r במספר החתימות המועמדות שנבדקו (M) כדי למנוע צירופי מקרים כשבודקים אלפי או מיליוני חתימות. כשכבוי: בודק מול alpha_r ישירות ללא חלוקה ב-M — מקל את הסף ומאפשר לזהות יותר דפוסים גישושיים.")}</div>'
+        p_min_rec = f'<div class="param-header rtl-box" style="direction:rtl;">חזרתיות מינימלית בין דגימות (Min Recurrence / r<sub>min</sub>) {info_icon("מספר הדגימות השונות המינימלי שבהן חתימת ES חייבת להופיע (במצב ידני, לכל היותר וקטור G אחד לכל דגימה). האלגוריתם עוצר ברגע שאין עוד חתימה שמופיעה בלפחות r_min דגימות. ערך נמוך (2) נותן כיסוי גישושי מקסימלי; ערך גבוה משאיר רק דפוסי ליבה אוניברסליים.")}</div>'
+        p_min_tail = f'<div class="param-header rtl-box" style="direction:rtl;">אחוז זנב מינימלי (Min Tail %) {info_icon("חסם תחתון (באחוזים) לגודל כל צד של הזנב (חיובי ושלילי בנפרד) באלגוריתם המרפק הגיאומטרי האוטומטי (find_tails_geometric). מבטיח שלכל וקטור G יזוהו לפחות הסמנים הקיצוניים ביותר. ערך אופטימלי של המעבדה: 0.5%.")}</div>'
+        p_max_tail = f'<div class="param-header rtl-box" style="direction:rtl;">אחוז זנב מקסימלי (Max Tail %) {info_icon("חסם עליון (באחוזים) לגודל כל צד של הזנב באלגוריתם המרפק הגיאומטרי (find_tails_geometric). מונע מזנב להתרחב יתר על המידה לתוך רעש הרקע. ערך נמוך יותר יוצר זנבות קצרים וממוקדים יותר; ערך אופטימלי של המעבדה: 20.0%.")}</div>'
+        p_mining = f'<div class="param-header rtl-box" style="direction:rtl;">אסטרטגיית כריית חתימות (Mining Strategy) {info_icon("Auto (מומלץ): מחשב את מספר הצירופים הכולל sum C(|G|, k); עד סף הצירופים שמימין מריץ מנייה מלאה מדויקת, ומעליו עובר אוטומטית לכריית חיתוכים מהירה. Force Exact: כופה מנייה מלאה תמיד. Force Intersection: כופה כריית חיתוכים מהירה תמיד.")}</div>'
+        p_exact_lim = f'<div class="param-header rtl-box" style="direction:rtl;">סף מעבר למנייה מדויקת (Exact Max Subsets) {info_icon("רלוונטי למצב כרייה Auto: מספר הצירופים המקסימלי שמתחתיו המנוע יריץ מנייה קומבינטורית מלאה (Exact) ומעליו יעבור אוטומטית לכריית חיתוכים (Intersection) כדי למנוע איטיות או חריגת זיכרון. ערך אופטימלי מומלץ: 3,500,000.")}</div>'
     else:
-        p0 = f'<div class="param-header">Statistical Significance Level (&alpha;) {info_icon("Significance level used in Auto mode to statistically derive L_min (max P_ds <= alpha), L_max = max_tail, and Bonferroni-corrected r_min (P(X >= r) <= alpha / M). Default: 0.05.")}</div>'
-        p1 = f'<div class="param-header">Min Sequence Length {info_icon("Minimum number of genes/proteins required in an Exact Sign Signature (Manual mode).")}</div>'
-        p2 = f'<div class="param-header">Max Sequence Length {info_icon("Maximum number of genes/proteins allowed in a single candidate ES signature (Manual mode). In Auto mode, set automatically to max_tail.")}</div>'
-        p3 = f'<div class="param-header">Min Tail % (Geometric Elbow) {info_icon("Lower bound (%) per side for the automatic Geometric Elbow tail detector (find_tails_geometric). Lab default: 0.5%.")}</div>'
-        p4 = f'<div class="param-header">Max Tail % (Geometric Elbow) {info_icon("Upper bound (%) per side for the automatic Geometric Elbow tail detector (find_tails_geometric). Lab default: 20.0%.")}</div>'
-        p5 = f'<div class="param-header">Min Dataset Recurrence {info_icon("Minimum number of distinct datasets an ES must match (Manual mode). In Auto mode, derived via exact Poisson-Binomial DP + Bonferroni correction.")}</div>'
-        p6 = f'<div class="param-header">Candidate Mining Strategy {info_icon("Mining algorithm control: Auto (computes exact combinatorial load sum C(|G|, k); performs exact enumeration up to 3,500,000 subsets, otherwise engages fast intersection mining), Force Exact Combinatorial, or Force Fast Intersection.")}</div>'
-    return p0, p1, p2, p3, p4, p5, p6
+        p_len_alpha = f'<div class="param-header">Length Significance Level (&alpha;<sub>L</sub>) {info_icon("Controls automatic L_min derivation: picks the shortest signature length L where the worst-case chance match per dataset satisfies max P_ds(L) <= alpha_L. Smaller values (e.g. 0.01) enforce longer, stricter signatures. Optimal default: 0.05.")}</div>'
+        p_min_len = f'<div class="param-header">Min Sequence Length (L<sub>min</sub>) {info_icon("Minimum number of proteins/genes required in an ES signature (Manual mode). Too short (e.g. 2) risks chance matches; too long reduces coverage. Clicking Apply Optimal Values pre-fills the data-driven optimal L_min here.")}</div>'
+        p_max_len = f'<div class="param-header">Max Sequence Length (L<sub>max</sub>) {info_icon("Maximum number of proteins/genes allowed in a single ES signature (Manual mode). In Auto mode, set automatically to the largest tail in your data (max_tail).")}</div>'
+        p_rec_alpha = f'<div class="param-header">Recurrence Significance Level (&alpha;<sub>r</sub>) {info_icon("Controls automatic r_min derivation via exact Poisson-Binomial DP: picks the smallest dataset recurrence r where P(X >= r) <= threshold (alpha_r / M with Bonferroni, or alpha_r unadjusted). Smaller values require higher recurrence. Optimal default: 0.05.")}</div>'
+        p_bonf = f'<div class="param-header">Bonferroni Correction (&divide; M) {info_icon("When enabled (recommended/optimal): divides alpha_r by M (total candidate signatures tested) to strictly control false positives across large search spaces. When disabled: tests against alpha_r directly without dividing by M, yielding a more relaxed exploratory threshold.")}</div>'
+        p_min_rec = f'<div class="param-header">Min Dataset Recurrence (r<sub>min</sub>) {info_icon("Minimum number of distinct datasets an ES must match (Manual mode, at most 1 G-vector per sample). Solver stops cleanly once no ES reaches r_min. Lower values (2) maximize exploratory coverage; higher values isolate universal core signatures.")}</div>'
+        p_min_tail = f'<div class="param-header">Min Tail % (Geometric Elbow) {info_icon("Lower bound (%) per side (positive and negative separately) for the automatic Geometric Elbow tail detector (find_tails_geometric). Ensures extreme markers are always retained. Optimal lab default: 0.5%.")}</div>'
+        p_max_tail = f'<div class="param-header">Max Tail % (Geometric Elbow) {info_icon("Upper bound (%) per side for the automatic Geometric Elbow tail detector (find_tails_geometric). Prevents tails from bleeding into background noise. Optimal lab default: 20.0%.")}</div>'
+        p_mining = f'<div class="param-header">Candidate Mining Strategy {info_icon("Auto (recommended): computes total combinatorial load sum C(|G|, k); runs Exact Enumeration up to Exact Max Subsets, otherwise engages fast Sign-Consistent Intersection Mining. Force Exact / Force Intersection override this decision.")}</div>'
+        p_exact_lim = f'<div class="param-header">Exact Mining Max Subsets (Auto Limit) {info_icon("Used in Auto mining mode: maximum combinatorial subset count evaluated via Exact Enumeration before automatically switching to Fast Intersection Mining to prevent memory exhaustion. Optimal default: 3,500,000.")}</div>'
+    return (
+        p_len_alpha, p_min_len, p_max_len,
+        p_rec_alpha, p_bonf, p_min_rec,
+        p_min_tail, p_max_tail, p_mining, p_exact_lim
+    )
 
 
 def get_deliverables_info_html(lang='en'):
@@ -615,7 +625,15 @@ def get_deliverables_info_html(lang='en'):
     """
 
 
-def run_precheck_job(uploaded_files, min_tail_pct=0.5, max_tail_pct=20.0, alpha=0.05, lang='en'):
+def run_precheck_job(
+    uploaded_files,
+    min_tail_pct=0.5,
+    max_tail_pct=20.0,
+    alpha_length=0.05,
+    alpha_recurrence=0.05,
+    use_bonferroni=True,
+    lang='en'
+):
     """
     Runs immediately after file upload (before running the main greedy algorithm)
     to show:
@@ -635,16 +653,19 @@ def run_precheck_job(uploaded_files, min_tail_pct=0.5, max_tail_pct=20.0, alpha=
             file_paths=file_list,
             min_tail_pct=float(min_tail_pct),
             max_tail_pct=float(max_tail_pct),
-            alpha=float(alpha)
+            alpha_length=float(alpha_length),
+            alpha_recurrence=float(alpha_recurrence),
+            use_bonferroni=bool(use_bonferroni)
         )
         auto_l_min_str = str(info['auto_l_min']) if info.get('auto_l_min') is not None else f"{info['suggested_min_len']}*"
         auto_r_min_str = f"&ge;{info['auto_r_min_est']}" if info.get('auto_r_min_est') is not None else "N/A"
         auto_p_str = f"{info['auto_max_p_ds']:.4f}" if info.get('auto_max_p_ds') is not None else "N/A"
+        bonf_tag = "Bonf ON" if bool(use_bonferroni) else "Bonf OFF"
         if lang == 'he':
             return f"""
             <div class="rtl-box" style="direction:rtl; text-align:right; background:#F0FDF4; border:2px solid #16A34A; border-radius:10px; padding:16px; margin:10px 0;">
                 <div style="font-weight:800; font-size:1.08rem; color:#14532D; margin-bottom:10px;">
-                    ✅ בדיקה מקדימה הושלמה בהצלחה (Pre-Flight Check &ndash; זנבות מרפק גיאומטרי {min_tail_pct}%&ndash;{max_tail_pct}%, &alpha;={alpha})
+                    ✅ בדיקה מקדימה הושלמה בהצלחה (Pre-Flight Check &ndash; זנבות {min_tail_pct}%&ndash;{max_tail_pct}%, &alpha;<sub>L</sub>={alpha_length}, &alpha;<sub>r</sub>={alpha_recurrence}, {bonf_tag})
                 </div>
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(185px, 1fr)); gap:12px;">
                     <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
@@ -677,7 +698,7 @@ def run_precheck_job(uploaded_files, min_tail_pct=0.5, max_tail_pct=20.0, alpha=
         return f"""
         <div style="background:#F0FDF4; border:2px solid #16A34A; border-radius:10px; padding:16px; margin:10px 0;">
             <div style="font-weight:800; font-size:1.08rem; color:#14532D; margin-bottom:10px;">
-                ✅ Pre-Flight Dataset Inspection Complete (Geometric Elbow Tails: {min_tail_pct}%&ndash;{max_tail_pct}%, &alpha;={alpha})
+                ✅ Pre-Flight Dataset Inspection Complete (Geometric Elbow Tails: {min_tail_pct}%&ndash;{max_tail_pct}%, &alpha;<sub>L</sub>={alpha_length}, &alpha;<sub>r</sub>={alpha_recurrence}, {bonf_tag})
             </div>
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(185px, 1fr)); gap:12px;">
                 <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
@@ -728,14 +749,26 @@ def format_summary_cards_html(summary, min_len, max_len, min_tail_pct=0.5, max_t
     eff_r_min = summary.get('min_g_recurrence')
     r_min_str = f"&ge;{eff_r_min}" if eff_r_min is not None else "None"
     pmode = summary.get('param_mode', 'Auto')
-    alpha_val = summary.get('alpha', 0.05)
+    lmode = summary.get('length_mode', pmode)
+    rmode = summary.get('recurrence_mode', pmode)
+    alpha_l = summary.get('alpha_length', summary.get('alpha', 0.05))
+    alpha_r = summary.get('alpha_recurrence', summary.get('alpha', 0.05))
+    bonf_on = summary.get('use_bonferroni', True)
+    bonf_str = "Bonf ON" if bonf_on else "Bonf OFF"
     max_p_ds = summary.get('max_p_ds')
     p_ds_str = f"{max_p_ds:.5f}" if max_p_ds is not None else "N/A"
     stat_note = summary.get('stat_note', '')
     stat_banner_he = f'<div style="background:#FEF3C7; border:1px solid #F59E0B; color:#92400E; padding:9px 12px; border-radius:6px; margin-bottom:12px; font-size:0.86rem;"><strong>הערה סטטיסטית:</strong> {html.escape(stat_note)}</div>' if stat_note else ""
     stat_banner_en = f'<div style="background:#FEF3C7; border:1px solid #F59E0B; color:#92400E; padding:9px 12px; border-radius:6px; margin-bottom:12px; font-size:0.86rem;"><strong>Statistical Notice:</strong> {html.escape(stat_note)}</div>' if stat_note else ""
-    mode_tag_he = f"Auto סטטיסטי (&alpha;={alpha_val})" if pmode == 'Auto' else "Manual (ידני)"
-    mode_tag_en = f"Auto Statistical (&alpha;={alpha_val})" if pmode == 'Auto' else "Manual"
+    if pmode == 'Auto':
+        mode_tag_he = f"Auto סטטיסטי (&alpha;<sub>L</sub>={alpha_l}, &alpha;<sub>r</sub>={alpha_r}, {bonf_str})"
+        mode_tag_en = f"Auto Statistical (&alpha;<sub>L</sub>={alpha_l}, &alpha;<sub>r</sub>={alpha_r}, {bonf_str})"
+    elif pmode == 'Hybrid':
+        mode_tag_he = f"משולב (אורך={lmode}, חזרתיות={rmode}, {bonf_str})"
+        mode_tag_en = f"Hybrid (Length={lmode}, Recurrence={rmode}, {bonf_str})"
+    else:
+        mode_tag_he = "Manual (ידני)"
+        mode_tag_en = "Manual"
 
     if lang == 'he':
         return f"""
@@ -847,12 +880,20 @@ def execute_pipeline_job(
     lang='en',
     param_mode="Auto",
     alpha=0.05,
+    length_mode=None,
+    recurrence_mode=None,
+    alpha_length=None,
+    alpha_recurrence=None,
+    use_bonferroni=True,
+    exact_subset_limit=3500000,
     strategy="Hybrid Multi-Objective (Variance x Count)",
     progress=gr.Progress(track_tqdm=False)
 ):
     """
-    Executes the greedy Set Cover pipeline with Geometric Elbow tails, Statistical Auto Parameters
-    (or Manual override), and Best-Fit 1:1 matching.
+    Executes the greedy Set Cover pipeline with full granular control over:
+    - Independent Auto/Manual modes for Signature Length (L_min, L_max) & Recurrence (r_min)
+    - Separate alpha_length & alpha_recurrence + optional Bonferroni correction toggle
+    - Geometric Elbow tail bounds (min_tail_pct, max_tail_pct) & Exact mining subset limit
     """
     file_list = []
     if uploaded_files:
@@ -880,6 +921,10 @@ def execute_pipeline_job(
         resolved_mode = "Auto"
 
     resolved_param_mode = "Manual" if str(param_mode).strip().lower() == "manual" else "Auto"
+    eff_len_mode = resolved_param_mode if length_mode is None else ("Manual" if str(length_mode).strip().lower() == "manual" else "Auto")
+    eff_rec_mode = resolved_param_mode if recurrence_mode is None else ("Manual" if str(recurrence_mode).strip().lower() == "manual" else "Auto")
+    eff_alpha_l = float(alpha if alpha_length is None else alpha_length)
+    eff_alpha_r = float(alpha if alpha_recurrence is None else alpha_recurrence)
 
     def progress_callback(pct, msg):
         if progress:
@@ -901,7 +946,13 @@ def execute_pipeline_job(
             min_tail_pct=float(min_tail_pct),
             max_tail_pct=float(max_tail_pct),
             param_mode=resolved_param_mode,
-            alpha=float(alpha),
+            alpha=eff_alpha_l,
+            length_mode=eff_len_mode,
+            recurrence_mode=eff_rec_mode,
+            alpha_length=eff_alpha_l,
+            alpha_recurrence=eff_alpha_r,
+            use_bonferroni=bool(use_bonferroni),
+            exact_subset_limit=int(exact_subset_limit),
             output_dir=output_run_dir,
             progress_callback=progress_callback
         )
@@ -1004,65 +1055,104 @@ def build_app():
             )
 
             # Part 2B: Pre-Flight Dataset Inspection (Auto-triggered on upload)
-            precheck_html = gr.HTML(run_precheck_job(None, 0.5, 20.0, 0.05, lang="en"))
+            precheck_html = gr.HTML(run_precheck_job(None, 0.5, 20.0, 0.05, 0.05, True, lang="en"))
 
-            # Part 2C: Execution Parameters with Auto (Statistical) Default & Manual Override
-            step2_params_title = gr.Markdown("### 2. Execution Parameters (Automatic Statistical L_min / r_min & Geometric Elbow Tails)")
-            p0_init, p1_init, p2_init, p3_init, p4_init, p5_init, p6_init = get_param_headers_html("en")
+            # Part 2C: Full Granular Execution Parameters + 1-Click Apply Optimal Values
+            step2_params_title = gr.Markdown("### 2. Execution Parameters — Full Threshold Control & Optimal Presets")
+            (
+                p_la_init, p_minl_init, p_maxl_init,
+                p_ra_init, p_bonf_init, p_minr_init,
+                p_mint_init, p_maxt_init, p_mine_init, p_elim_init
+            ) = get_param_headers_html("en")
 
-            param_mode_radio = gr.Radio(
+            with gr.Row():
+                apply_optimal_btn = gr.Button(
+                    "✨ Apply Optimal Values (Statistical Data-Driven Defaults)",
+                    elem_classes=["btn-secondary-nav"]
+                )
+            optimal_status_html = gr.HTML("")
+
+            # Section 2A: Signature Length Control (L_min, L_max)
+            sec_len_title = gr.Markdown("#### A. Signature Length Control (`L_min` – `L_max`)")
+            length_mode_radio = gr.Radio(
                 choices=[
-                    ("Auto — Statistical / Data-Driven (Default: derives L_min, L_max & Bonferroni r_min)", "Auto"),
-                    ("Manual — Custom Length & Recurrence Range", "Manual")
+                    ("Auto — Statistical (derives L_min from alpha_L & L_max = max tail)", "Auto"),
+                    ("Manual — Custom Min & Max Sequence Length", "Manual")
                 ],
                 value="Auto",
-                label="Parameter Selection Mode",
+                label="Signature Length Mode",
                 interactive=True
             )
-
-            with gr.Row(visible=True) as auto_params_row:
+            with gr.Row(visible=True) as len_auto_row:
                 with gr.Column():
-                    p0_hdr = gr.HTML(p0_init)
-                    alpha_input = gr.Number(
+                    p_len_alpha_hdr = gr.HTML(p_la_init)
+                    alpha_length_input = gr.Number(
                         value=0.05, minimum=0.001, maximum=0.5, step=0.01,
                         show_label=False
                     )
-
-            with gr.Row(visible=False) as manual_params_row:
+            with gr.Row(visible=False) as len_manual_row:
                 with gr.Column():
-                    p1_hdr = gr.HTML(p1_init)
+                    p_min_len_hdr = gr.HTML(p_minl_init)
                     min_len_input = gr.Number(
                         value=3, minimum=2, maximum=50000, precision=0,
                         show_label=False
                     )
                 with gr.Column():
-                    p2_hdr = gr.HTML(p2_init)
+                    p_max_len_hdr = gr.HTML(p_maxl_init)
                     max_len_input = gr.Number(
                         value=8, minimum=2, maximum=50000, precision=0,
                         show_label=False
                     )
+
+            # Section 2B: Dataset Recurrence & Multiple-Testing Control (r_min)
+            sec_rec_title = gr.Markdown("#### B. Dataset Recurrence & Multiple-Testing Control (`r_min`)")
+            rec_mode_radio = gr.Radio(
+                choices=[
+                    ("Auto — Statistical (Poisson-Binomial DP + optional Bonferroni)", "Auto"),
+                    ("Manual — Custom Min Dataset Recurrence", "Manual")
+                ],
+                value="Auto",
+                label="Dataset Recurrence Mode",
+                interactive=True
+            )
+            with gr.Row(visible=True) as rec_auto_row:
                 with gr.Column():
-                    p5_hdr = gr.HTML(p5_init)
+                    p_rec_alpha_hdr = gr.HTML(p_ra_init)
+                    alpha_rec_input = gr.Number(
+                        value=0.05, minimum=0.001, maximum=0.5, step=0.01,
+                        show_label=False
+                    )
+                with gr.Column():
+                    p_bonf_hdr = gr.HTML(p_bonf_init)
+                    use_bonferroni_chk = gr.Checkbox(
+                        value=True,
+                        label="Enable Bonferroni Correction (alpha_r / M)"
+                    )
+            with gr.Row(visible=False) as rec_manual_row:
+                with gr.Column():
+                    p_min_rec_hdr = gr.HTML(p_minr_init)
                     min_rec_input = gr.Number(
                         value=2, minimum=1, maximum=1000, precision=0,
                         show_label=False
                     )
 
+            # Section 2C: Geometric Elbow Tails & Mining Engine Thresholds
+            sec_tail_title = gr.Markdown("#### C. Geometric Elbow Tail Bounds & Mining Engine Thresholds")
             with gr.Row():
                 with gr.Column():
-                    p3_hdr = gr.HTML(p3_init)
+                    p_min_tail_hdr = gr.HTML(p_mint_init)
                     min_tail_pct_input = gr.Number(
                         value=0.5, minimum=0.1, maximum=15.0, step=0.1,
                         show_label=False
                     )
                 with gr.Column():
-                    p4_hdr = gr.HTML(p4_init)
+                    p_max_tail_hdr = gr.HTML(p_maxt_init)
                     max_tail_pct_input = gr.Number(
                         value=20.0, minimum=1.0, maximum=50.0, step=1.0,
                         show_label=False
                     )
                 with gr.Column():
-                    p6_hdr = gr.HTML(p6_init)
+                    p_mining_hdr = gr.HTML(p_mine_init)
                     mining_strategy_input = gr.Dropdown(
                         choices=[
                             "Auto (Dynamic Load Balancing)",
@@ -1070,6 +1160,12 @@ def build_app():
                             "Force Fast Intersection Mining"
                         ],
                         value="Auto (Dynamic Load Balancing)",
+                        show_label=False
+                    )
+                with gr.Column():
+                    p_exact_lim_hdr = gr.HTML(p_elim_init)
+                    exact_limit_input = gr.Number(
+                        value=3500000, minimum=10000, maximum=50000000, step=100000, precision=0,
                         show_label=False
                     )
 
@@ -1123,39 +1219,82 @@ def build_app():
             outputs=[step1_container, step2_container]
         )
 
-        # Toggle Auto vs Manual parameter rows
-        param_mode_radio.change(
+        # Independent Auto/Manual visibility toggles
+        length_mode_radio.change(
             fn=lambda mode: (gr.update(visible=(mode == "Auto")), gr.update(visible=(mode == "Manual"))),
-            inputs=[param_mode_radio],
-            outputs=[auto_params_row, manual_params_row]
+            inputs=[length_mode_radio],
+            outputs=[len_auto_row, len_manual_row]
+        )
+        rec_mode_radio.change(
+            fn=lambda mode: (gr.update(visible=(mode == "Auto")), gr.update(visible=(mode == "Manual"))),
+            inputs=[rec_mode_radio],
+            outputs=[rec_auto_row, rec_manual_row]
         )
 
-        # Pre-check automatically runs when files are uploaded or tail bounds / alpha change
-        upload_input.change(
-            fn=run_precheck_job,
-            inputs=[upload_input, min_tail_pct_input, max_tail_pct_input, alpha_input, lang_state],
-            outputs=[precheck_html]
+        # 1-Click Apply Optimal Values Handler (resets all controls + pre-fills data-driven values if files uploaded)
+        def apply_optimal_values(uploaded_files, cur_lang):
+            opt_min_l, opt_max_l, opt_min_r = 3, 8, 2
+            data_note_en = "All thresholds reset to optimal statistical defaults (Auto L_min/r_min, alpha_L=0.05, alpha_r=0.05, Bonferroni=ON, Tails=0.5%-20%, Exact Limit=3,500,000)."
+            data_note_he = "כל הספים אופסו לערכים הסטטיסטיים האופטימליים (אורך וחזרתיות Auto, alpha_L=0.05, alpha_r=0.05, בונפרוני פעיל, זנבות 0.5%-20%, סף כרייה מדויקת 3,500,000)."
+            if uploaded_files:
+                file_list = [f.name if hasattr(f, 'name') else str(f) for f in (uploaded_files if isinstance(uploaded_files, list) else [uploaded_files])]
+                try:
+                    info = inspect_user_data(
+                        file_paths=file_list, min_tail_pct=0.5, max_tail_pct=20.0,
+                        alpha_length=0.05, alpha_recurrence=0.05, use_bonferroni=True
+                    )
+                    opt_min_l = int(info['auto_l_min']) if info.get('auto_l_min') is not None else int(info['suggested_min_len'])
+                    opt_max_l = max(opt_min_l, int(info['auto_l_max']))
+                    opt_min_r = int(info['auto_r_min_est']) if info.get('auto_r_min_est') is not None else 2
+                    data_note_en = (
+                        f"Optimal statistical defaults applied AND Manual fields pre-filled from your uploaded data: "
+                        f"L={opt_min_l}-{opt_max_l}, est. r_min={opt_min_r} (alpha_L=0.05, alpha_r=0.05, Bonferroni=ON, Tails=0.5%-20%)."
+                    )
+                    data_note_he = (
+                        f"הוצבו הערכים הסטטיסטיים האופטימליים, וגם השדות הידניים מולאו לפי הדאטה שהעלית: "
+                        f"L={opt_min_l}-{opt_max_l}, r_min משוער={opt_min_r} (alpha_L=0.05, alpha_r=0.05, בונפרוני פעיל, זנבות 0.5%-20%)."
+                    )
+                except Exception:
+                    pass
+            pre_html = run_precheck_job(uploaded_files, 0.5, 20.0, 0.05, 0.05, True, lang=cur_lang)
+            if cur_lang == 'he':
+                banner = f'<div class="rtl-box" style="direction:rtl; text-align:right; background:#EFF6FF; border:1px solid #3B82F6; color:#1E3A8A; padding:8px 12px; border-radius:6px; font-size:0.86rem; margin:6px 0;">✨ {data_note_he}</div>'
+            else:
+                banner = f'<div style="background:#EFF6FF; border:1px solid #3B82F6; color:#1E3A8A; padding:8px 12px; border-radius:6px; font-size:0.86rem; margin:6px 0;">✨ {data_note_en}</div>'
+            return (
+                "Auto", gr.update(visible=True), gr.update(visible=False),
+                0.05, opt_min_l, opt_max_l,
+                "Auto", gr.update(visible=True), gr.update(visible=False),
+                0.05, True, opt_min_r,
+                0.5, 20.0, "Auto (Dynamic Load Balancing)", 3500000,
+                pre_html, banner
+            )
+
+        apply_optimal_btn.click(
+            fn=apply_optimal_values,
+            inputs=[upload_input, lang_state],
+            outputs=[
+                length_mode_radio, len_auto_row, len_manual_row,
+                alpha_length_input, min_len_input, max_len_input,
+                rec_mode_radio, rec_auto_row, rec_manual_row,
+                alpha_rec_input, use_bonferroni_chk, min_rec_input,
+                min_tail_pct_input, max_tail_pct_input, mining_strategy_input, exact_limit_input,
+                precheck_html, optimal_status_html
+            ]
         )
-        min_tail_pct_input.change(
-            fn=run_precheck_job,
-            inputs=[upload_input, min_tail_pct_input, max_tail_pct_input, alpha_input, lang_state],
-            outputs=[precheck_html]
-        )
-        max_tail_pct_input.change(
-            fn=run_precheck_job,
-            inputs=[upload_input, min_tail_pct_input, max_tail_pct_input, alpha_input, lang_state],
-            outputs=[precheck_html]
-        )
-        alpha_input.change(
-            fn=run_precheck_job,
-            inputs=[upload_input, min_tail_pct_input, max_tail_pct_input, alpha_input, lang_state],
-            outputs=[precheck_html]
-        )
+
+        # Pre-check automatically runs when files, tail bounds, alphas, or Bonferroni change
+        precheck_inputs = [
+            upload_input, min_tail_pct_input, max_tail_pct_input,
+            alpha_length_input, alpha_rec_input, use_bonferroni_chk, lang_state
+        ]
+        for ctrl in [upload_input, min_tail_pct_input, max_tail_pct_input, alpha_length_input, alpha_rec_input, use_bonferroni_chk]:
+            ctrl.change(fn=run_precheck_job, inputs=precheck_inputs, outputs=[precheck_html])
 
         # Language Switcher Handler
-        def switch_language(selected_lang, uploaded_files, min_tp, max_tp, alpha_v, cur_pmode):
-            p0, p1, p2, p3, p4, p5, p6 = get_param_headers_html(selected_lang)
-            pre_html = run_precheck_job(uploaded_files, min_tp, max_tp, alpha_v, lang=selected_lang)
+        def switch_language(selected_lang, uploaded_files, min_tp, max_tp, a_l, a_r, bonf_v, cur_lmode, cur_rmode):
+            p_la, p_minl, p_maxl, p_ra, p_bonf, p_minr, p_mint, p_maxt, p_mine, p_elim = get_param_headers_html(selected_lang)
+            pre_html = run_precheck_job(uploaded_files, min_tp, max_tp, a_l, a_r, bonf_v, lang=selected_lang)
             if selected_lang == 'he':
                 return (
                     "he",
@@ -1168,16 +1307,29 @@ def build_app():
                     "### 1. העלאת דאטה-סטים של Surprisal Analysis (SA)",
                     gr.update(label="העלה קבצי Excel (.xlsx / .xls) או ארכיון .zip (פורמט א': Gvalues/Lambavalues או G.xlsx+L.xlsx; פורמט ב': טבלאות Tail)"),
                     pre_html,
-                    "### 2. פרמטרי הרצה (זיהוי סטטיסטי אוטומטי של L_min / r_min וזנבות מרפק גיאומטרי)",
+                    "### 2. פרמטרי הרצה — שליטה מלאה בכל הספים והצבת ערכים אופטימליים",
+                    gr.update(value="✨ הצב ערכים אופטימליים (ברירות מחדל סטטיסטיות לפי הדאטה)"),
+                    "#### א. שליטה באורך החתימה (`L_min` – `L_max`)",
                     gr.update(
-                        label="מצב קביעת פרמטרים",
+                        label="מצב קביעת אורך חתימה",
                         choices=[
-                            ("אוטומטי — סטטיסטי מהדאטה (ברירת מחדל: גוזר L_min, L_max ו-r_min בונפרוני)", "Auto"),
-                            ("ידני — בחירת טווח אורך וחזרתיות מותאם אישית", "Manual")
+                            ("אוטומטי — סטטיסטי (גוזר L_min לפי alpha_L ו-L_max = זנב מקסימלי)", "Auto"),
+                            ("ידני — בחירת אורך מינימלי ומקסימלי מותאם אישית", "Manual")
                         ],
-                        value=cur_pmode
+                        value=cur_lmode
                     ),
-                    p0, p1, p2, p3, p4, p5, p6,
+                    "#### ב. שליטה בחזרתיות בין דגימות ותיקון בונפרוני (`r_min`)",
+                    gr.update(
+                        label="מצב קביעת סף חזרתיות",
+                        choices=[
+                            ("אוטומטי — סטטיסטי (פואסון-בינומי + תיקון בונפרוני אופציונלי)", "Auto"),
+                            ("ידני — בחירת מספר דגימות מינימלי מותאם אישית", "Manual")
+                        ],
+                        value=cur_rmode
+                    ),
+                    gr.update(label="הפעל תיקון בונפרוני לריבוי השוואות (alpha_r / M)"),
+                    "#### ג. גבולות זנב גיאומטרי ומנוע כרייה",
+                    p_la, p_minl, p_maxl, p_ra, p_bonf, p_minr, p_mint, p_maxt, p_mine, p_elim,
                     gr.update(value="▶ הרץ אלגוריתם Set Cover חמדן והפק קבצי פלט"),
                     get_deliverables_info_html("he")
                 )
@@ -1192,23 +1344,40 @@ def build_app():
                 "### 1. Upload Surprisal Analysis (SA) Datasets",
                 gr.update(label="Upload Excel File(s) (.xlsx / .xls) or .zip Archive (Format A: Gvalues/Lambavalues or paired G.xlsx+L.xlsx; Format B: Tail Tables)"),
                 pre_html,
-                "### 2. Execution Parameters (Automatic Statistical L_min / r_min & Geometric Elbow Tails)",
+                "### 2. Execution Parameters — Full Threshold Control & Optimal Presets",
+                gr.update(value="✨ Apply Optimal Values (Statistical Data-Driven Defaults)"),
+                "#### A. Signature Length Control (`L_min` – `L_max`)",
                 gr.update(
-                    label="Parameter Selection Mode",
+                    label="Signature Length Mode",
                     choices=[
-                        ("Auto — Statistical / Data-Driven (Default: derives L_min, L_max & Bonferroni r_min)", "Auto"),
-                        ("Manual — Custom Length & Recurrence Range", "Manual")
+                        ("Auto — Statistical (derives L_min from alpha_L & L_max = max tail)", "Auto"),
+                        ("Manual — Custom Min & Max Sequence Length", "Manual")
                     ],
-                    value=cur_pmode
+                    value=cur_lmode
                 ),
-                p0, p1, p2, p3, p4, p5, p6,
+                "#### B. Dataset Recurrence & Multiple-Testing Control (`r_min`)",
+                gr.update(
+                    label="Dataset Recurrence Mode",
+                    choices=[
+                        ("Auto — Statistical (Poisson-Binomial DP + optional Bonferroni)", "Auto"),
+                        ("Manual — Custom Min Dataset Recurrence", "Manual")
+                    ],
+                    value=cur_rmode
+                ),
+                gr.update(label="Enable Bonferroni Correction (alpha_r / M)"),
+                "#### C. Geometric Elbow Tail Bounds & Mining Engine Thresholds",
+                p_la, p_minl, p_maxl, p_ra, p_bonf, p_minr, p_mint, p_maxt, p_mine, p_elim,
                 gr.update(value="▶ Run Greedy Set Cover Analysis & Generate Deliverables"),
                 get_deliverables_info_html("en")
             )
 
         lang_radio.change(
             fn=switch_language,
-            inputs=[lang_radio, upload_input, min_tail_pct_input, max_tail_pct_input, alpha_input, param_mode_radio],
+            inputs=[
+                lang_radio, upload_input, min_tail_pct_input, max_tail_pct_input,
+                alpha_length_input, alpha_rec_input, use_bonferroni_chk,
+                length_mode_radio, rec_mode_radio
+            ],
             outputs=[
                 lang_state,
                 header_html,
@@ -1221,8 +1390,16 @@ def build_app():
                 upload_input,
                 precheck_html,
                 step2_params_title,
-                param_mode_radio,
-                p0_hdr, p1_hdr, p2_hdr, p3_hdr, p4_hdr, p5_hdr, p6_hdr,
+                apply_optimal_btn,
+                sec_len_title,
+                length_mode_radio,
+                sec_rec_title,
+                rec_mode_radio,
+                use_bonferroni_chk,
+                sec_tail_title,
+                p_len_alpha_hdr, p_min_len_hdr, p_max_len_hdr,
+                p_rec_alpha_hdr, p_bonf_hdr, p_min_rec_hdr,
+                p_min_tail_hdr, p_max_tail_hdr, p_mining_hdr, p_exact_lim_hdr,
                 run_btn,
                 deliverables_info_box
             ]
@@ -1240,8 +1417,14 @@ def build_app():
                 min_rec_input,
                 mining_strategy_input,
                 lang_state,
-                param_mode_radio,
-                alpha_input
+                length_mode_radio,
+                alpha_length_input,
+                length_mode_radio,
+                rec_mode_radio,
+                alpha_length_input,
+                alpha_rec_input,
+                use_bonferroni_chk,
+                exact_limit_input
             ],
             outputs=[
                 summary_display,

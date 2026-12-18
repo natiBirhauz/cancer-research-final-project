@@ -160,20 +160,20 @@ def compute_min_es_length(tail_sizes_per_dataset, n_proteins, alpha=0.05):
     return None, p_ds
 
 
-def compute_min_recurrence(p_ds, n_candidates, alpha=0.05):
+def compute_min_recurrence(p_ds, n_candidates, alpha=0.05, use_bonferroni=True):
     """
-    Data-driven minimal recurrence (r_min) via exact Poisson-Binomial DP + Bonferroni correction.
+    Data-driven minimal recurrence (r_min) via exact Poisson-Binomial DP + optional Bonferroni correction.
     Replaces the fixed "at least 2 datasets" rule with a dataset-size-adaptive threshold.
 
     Input:
-      p_ds         : {dataset: P_ds} chance that a random ES of the chosen length matches
-                     each dataset (the second output of compute_min_es_length)
-      n_candidates : M, number of candidate ES that were tested (mined signatures)
-      alpha        : significance level (default 0.05)
+      p_ds           : {dataset: P_ds} chance that a random ES of the chosen length matches
+                       each dataset (the second output of compute_min_es_length)
+      n_candidates   : M, number of candidate ES that were tested (mined signatures)
+      alpha          : significance level (default 0.05)
+      use_bonferroni : if True (default), uses Bonferroni threshold alpha / M; if False, uses alpha directly.
 
     Output:
-      (r_min, {r: P(X >= r)})   -- r_min is None if even "all datasets" is not significant
-                                   (too few datasets to reach Bonferroni significance).
+      (r_min, {r: P(X >= r)})   -- r_min is None if even "all datasets" is not significant.
     """
     if not p_ds:
         return None, {0: 1.0}
@@ -186,7 +186,8 @@ def compute_min_recurrence(p_ds, n_candidates, alpha=0.05):
             new[k + 1] += v * p_clamped
         dist = new
     tail = {r: sum(dist[r:]) for r in range(len(dist))}  # P(X >= r)
-    threshold = alpha / max(1, int(n_candidates))
+    denom = max(1, int(n_candidates)) if use_bonferroni else 1
+    threshold = alpha / denom
     for r in range(1, len(dist)):
         if tail[r] <= threshold:
             return r, tail
@@ -958,7 +959,16 @@ def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_over
     return all_roi_info, all_g_data
 
 
-def inspect_user_data(file_paths=None, threshold=0.05, min_tail_pct=0.5, max_tail_pct=20.0, alpha=0.05):
+def inspect_user_data(
+    file_paths=None,
+    threshold=0.05,
+    min_tail_pct=0.5,
+    max_tail_pct=20.0,
+    alpha=0.05,
+    alpha_length=None,
+    alpha_recurrence=None,
+    use_bonferroni=True
+):
     """
     Pre-Flight Dataset Inspection before running the full greedy algorithm.
     Returns counts of datasets, G-vectors, unique & shared genes/proteins,
@@ -971,7 +981,9 @@ def inspect_user_data(file_paths=None, threshold=0.05, min_tail_pct=0.5, max_tai
     )
     num_datasets = len(roi_info)
     total_g = len(g_data)
-    alpha = max(1e-6, min(0.5, float(alpha)))
+    alpha_len = max(1e-6, min(0.5, float(alpha if alpha_length is None else alpha_length)))
+    alpha_rec = max(1e-6, min(0.5, float(alpha if alpha_recurrence is None else alpha_recurrence)))
+    use_bonferroni = bool(use_bonferroni)
 
     # Feature sets per dataset (all features present in dataset)
     dataset_feature_sets = []
@@ -1003,14 +1015,17 @@ def inspect_user_data(file_paths=None, threshold=0.05, min_tail_pct=0.5, max_tai
     for g in g_data:
         tail_sizes_per_ds[g['roi']].append(g['count'])
     n_proteins = len(all_features)
-    auto_l_min, auto_p_ds = compute_min_es_length(tail_sizes_per_ds, n_proteins=n_proteins, alpha=alpha)
+    auto_l_min, auto_p_ds = compute_min_es_length(tail_sizes_per_ds, n_proteins=n_proteins, alpha=alpha_len)
     auto_l_max = max(2, max_tail)
     auto_max_p_ds = round(max(auto_p_ds.values()), 5) if auto_p_ds else None
 
     eff_l_min = auto_l_min if auto_l_min is not None else max(2, min(3, auto_l_max))
     est_load = estimate_combinatorial_load(g_data, eff_l_min, auto_l_max) if auto_l_max >= eff_l_min else 0
     est_m = max(1, min(est_load, 2000000)) if est_load > 0 else 1
-    auto_r_min_est, _ = compute_min_recurrence(auto_p_ds, n_candidates=est_m, alpha=alpha) if auto_p_ds else (None, {})
+    auto_r_min_est, _ = (
+        compute_min_recurrence(auto_p_ds, n_candidates=est_m, alpha=alpha_rec, use_bonferroni=use_bonferroni)
+        if auto_p_ds else (None, {})
+    )
     if auto_r_min_est is not None and num_datasets >= 2:
         auto_r_min_est = max(2, auto_r_min_est)
 
@@ -1071,7 +1086,8 @@ def mine_candidate_signatures(
     max_es_length=8,
     min_overlap=None,
     min_g_recurrence=2,
-    mining_mode="Auto"
+    mining_mode="Auto",
+    exact_subset_limit=3500000
 ):
     """
     Scalable Candidate ES Mining Engine with Full User Control:
@@ -1080,11 +1096,11 @@ def mine_candidate_signatures(
     - "Intersection": Forces scalable sign-consistent pairwise and cluster intersection mining.
       Computes direct (+) and inverse (-) concordant intersections across all active G-vectors.
     - "Auto" (Default): Computes the exact combinatorial load sum(C(|G|, k)). If tractable
-      (<= 3,500,000 subsets), performs exact enumeration; if the space exceeds this safe bound
-      (e.g. hundreds to 20,000+ genes where C(|G|, k) would cause Out-Of-Memory freeze),
-      automatically and safely transitions to sign-consistent intersection mining.
+      (<= exact_subset_limit subsets, default 3,500,000), performs exact enumeration; if the space
+      exceeds this bound, automatically and safely transitions to sign-consistent intersection mining.
     """
     total_subsets = estimate_combinatorial_load(g_data, min_es_length, max_es_length)
+    exact_subset_limit = max(1000, int(exact_subset_limit))
     
     # Decide mining mode transparently based on mode parameter and combinatorial load
     if mining_mode == "Exact":
@@ -1092,8 +1108,7 @@ def mine_candidate_signatures(
     elif mining_mode == "Intersection":
         use_exact = False
     else:  # "Auto"
-        # Sorted-once canonical enumeration evaluates up to 3,500,000 subsets in <2s
-        use_exact = (total_subsets <= 3500000)
+        use_exact = (total_subsets <= exact_subset_limit)
 
     seen_combos = defaultdict(list)
 
@@ -1537,6 +1552,12 @@ def run_user_pipeline(
     max_tail_pct=20.0,
     param_mode='Auto',
     alpha=0.05,
+    length_mode=None,
+    recurrence_mode=None,
+    alpha_length=None,
+    alpha_recurrence=None,
+    use_bonferroni=True,
+    exact_subset_limit=3500000,
     output_dir='output',
     progress_callback=None
 ):
@@ -1548,10 +1569,10 @@ def run_user_pipeline(
     4. ES_Combinations.csv (Recurring candidate signatures in >= eff_min_recurrence distinct datasets)
     Plus Deliverables_Bundle.zip.
 
-    Parameter Modes:
-    - param_mode='Auto' (default): Derives L_min (compute_min_es_length), L_max = max_tail, and
-      Bonferroni-corrected r_min (compute_min_recurrence) automatically from the dataset at significance level `alpha`.
-    - param_mode='Manual': Honors user-specified min_es_length, max_es_length, and min_g_recurrence.
+    Full Granular Parameter Control:
+    - length_mode ('Auto' | 'Manual', defaults to param_mode): Auto derives L_min at alpha_length and L_max = max_tail.
+    - recurrence_mode ('Auto' | 'Manual', defaults to param_mode): Auto derives r_min at alpha_recurrence with optional Bonferroni (use_bonferroni).
+    - exact_subset_limit: Combinatorial subset ceiling for Auto mining mode (default 3,500,000).
     """
     def log(msg, pct=None):
         if progress_callback:
@@ -1560,8 +1581,16 @@ def run_user_pipeline(
 
     t0 = time.time()
     os.makedirs(output_dir, exist_ok=True)
-    param_mode = 'Manual' if str(param_mode).strip().lower() == 'manual' else 'Auto'
-    alpha = max(1e-6, min(0.5, float(alpha)))
+    base_mode = 'Manual' if str(param_mode).strip().lower() == 'manual' else 'Auto'
+    eff_length_mode = base_mode if length_mode is None else ('Manual' if str(length_mode).strip().lower() == 'manual' else 'Auto')
+    eff_rec_mode = base_mode if recurrence_mode is None else ('Manual' if str(recurrence_mode).strip().lower() == 'manual' else 'Auto')
+    eff_param_mode = 'Auto' if (eff_length_mode == 'Auto' and eff_rec_mode == 'Auto') else ('Manual' if (eff_length_mode == 'Manual' and eff_rec_mode == 'Manual') else 'Hybrid')
+
+    alpha_len = max(1e-6, min(0.5, float(alpha if alpha_length is None else alpha_length)))
+    alpha_rec = max(1e-6, min(0.5, float(alpha if alpha_recurrence is None else alpha_recurrence)))
+    use_bonferroni = bool(use_bonferroni)
+    exact_subset_limit = max(1000, int(exact_subset_limit))
+
     min_es_length = max(2, int(min_es_length))
     max_es_length = max(min_es_length, int(max_es_length))
     min_g_recurrence = max(1, int(min_g_recurrence))
@@ -1597,8 +1626,8 @@ def run_user_pipeline(
     max_tail_len = max((g['count'] for g in g_data), default=2)
 
     stat_note = ""
-    if param_mode == 'Auto':
-        stat_l_min, stat_p_ds = compute_min_es_length(tail_sizes_per_ds, n_proteins=n_proteins, alpha=alpha)
+    if eff_length_mode == 'Auto':
+        stat_l_min, stat_p_ds = compute_min_es_length(tail_sizes_per_ds, n_proteins=n_proteins, alpha=alpha_len)
         max_es_length = max(2, int(max_tail_len))
         if stat_l_min is not None:
             min_es_length = int(stat_l_min)
@@ -1606,13 +1635,13 @@ def run_user_pipeline(
             min_es_length = max(2, min(3, max_es_length))
             stat_p_ds = compute_p_ds_for_length(tail_sizes_per_ds, n_proteins=n_proteins, L=min_es_length)
             stat_note = (
-                f"No ES length achieved max P_ds <= {alpha} (panel N={n_proteins}, max tail={max_tail_len}); "
+                f"No ES length achieved max P_ds <= {alpha_len} (panel N={n_proteins}, max tail={max_tail_len}); "
                 f"evaluated from L={min_es_length}..{max_es_length}."
             )
         max_p_ds_val = round(max(stat_p_ds.values()), 6) if stat_p_ds else None
         log(
             f"Loaded {total_g:,} G-vectors across {total_rois} dataset(s) (N={n_proteins:,}). "
-            f"Auto Statistical L_min={min_es_length}, L_max={max_es_length} (max P_ds={max_p_ds_val}, alpha={alpha}).",
+            f"Auto Length L_min={min_es_length}, L_max={max_es_length} (max P_ds={max_p_ds_val}, alpha_L={alpha_len}).",
             0.15
         )
     else:
@@ -1620,7 +1649,7 @@ def run_user_pipeline(
         max_p_ds_val = round(max(stat_p_ds.values()), 6) if stat_p_ds else None
         log(
             f"Loaded {total_g:,} G-vectors across {total_rois} dataset(s) (N={n_proteins:,}). "
-            f"Manual mode: L={min_es_length}..{max_es_length}, r>={min_g_recurrence}.",
+            f"Manual Length: L={min_es_length}..{max_es_length} (max P_ds={max_p_ds_val}).",
             0.15
         )
 
@@ -1632,14 +1661,17 @@ def run_user_pipeline(
         max_es_length=max_es_length,
         min_overlap=min_overlap,
         min_g_recurrence=1,
-        mining_mode=mining_mode
+        mining_mode=mining_mode,
+        exact_subset_limit=exact_subset_limit
     )
 
     total_mined = len(seen_combos)
-    bonferroni_threshold = alpha / max(1, total_mined)
+    bonferroni_threshold = (alpha_rec / max(1, total_mined)) if use_bonferroni else alpha_rec
 
-    if param_mode == 'Auto':
-        stat_r_min, stat_p_tail = compute_min_recurrence(stat_p_ds, n_candidates=max(1, total_mined), alpha=alpha)
+    if eff_rec_mode == 'Auto':
+        stat_r_min, stat_p_tail = compute_min_recurrence(
+            stat_p_ds, n_candidates=max(1, total_mined), alpha=alpha_rec, use_bonferroni=use_bonferroni
+        )
         if total_rois == 1:
             eff_min_recurrence = 1
             p_val_at_r_min = stat_p_tail.get(1)
@@ -1647,24 +1679,26 @@ def run_user_pipeline(
             eff_min_recurrence = max(2, int(stat_r_min))
             p_val_at_r_min = stat_p_tail.get(eff_min_recurrence)
         else:
-            # Even appearing in ALL datasets is not Bonferroni-significant at alpha
             eff_min_recurrence = total_rois + 1
             p_val_at_r_min = stat_p_tail.get(total_rois)
+            corr_lbl = "Bonferroni (alpha/M)" if use_bonferroni else "unadjusted alpha"
             extra_msg = (
-                f"Even recurrence across all {total_rois} dataset(s) did not pass Bonferroni significance "
-                f"(P(X>={total_rois})={p_val_at_r_min:.2e} > alpha/M={bonferroni_threshold:.2e}). "
-                f"Switch to Manual mode or increase alpha to inspect exploratory patterns."
+                f"Even recurrence across all {total_rois} dataset(s) did not pass {corr_lbl} significance "
+                f"(P(X>={total_rois})={p_val_at_r_min:.2e} > {bonferroni_threshold:.2e}). "
+                f"Switch Recurrence to Manual, disable Bonferroni, or raise alpha_r to inspect exploratory patterns."
             )
             stat_note = (stat_note + " " + extra_msg).strip()
         log(
             f"Mined {total_mined:,} candidate signatures via {resolved_mining_mode}. "
-            f"Auto Statistical r_min={eff_min_recurrence if eff_min_recurrence <= total_rois else 'None (unachievable)'} "
-            f"(Bonferroni alpha/M={bonferroni_threshold:.2e}).",
+            f"Auto Recurrence r_min={eff_min_recurrence if eff_min_recurrence <= total_rois else 'None (unachievable)'} "
+            f"(Bonferroni={'ON' if use_bonferroni else 'OFF'}, threshold={bonferroni_threshold:.2e}).",
             0.40
         )
     else:
         eff_min_recurrence = 1 if total_rois == 1 else min_g_recurrence
-        _, stat_p_tail = compute_min_recurrence(stat_p_ds, n_candidates=max(1, total_mined), alpha=alpha)
+        _, stat_p_tail = compute_min_recurrence(
+            stat_p_ds, n_candidates=max(1, total_mined), alpha=alpha_rec, use_bonferroni=use_bonferroni
+        )
         p_val_at_r_min = stat_p_tail.get(eff_min_recurrence)
         log(f"Mined {total_mined:,} candidate signatures via {resolved_mining_mode} (Manual r_min={eff_min_recurrence}).", 0.40)
 
@@ -2017,15 +2051,16 @@ def run_user_pipeline(
     ws_sum.append(['Automatic Geometric Elbow Tails, Strict 1-to-1 Best-Fit Allocation & Representative-Only Metrics'])
     ws_sum.append([])
     ws_sum.append(['Metric', 'Value'])
-    ws_sum.append(['Parameter Selection Mode', f"Auto (Statistical, alpha={alpha})" if param_mode == 'Auto' else 'Manual (Custom Range)'])
+    ws_sum.append(['Parameter Selection Mode', f"{eff_param_mode} (Length={eff_length_mode}, alpha_L={alpha_len}; Recurrence={eff_rec_mode}, alpha_r={alpha_rec}, Bonferroni={'ON' if use_bonferroni else 'OFF'})"])
     ws_sum.append(['Optimization Strategy Applied', target_strat['Anchor_Strategy']])
     ws_sum.append(['Mining Mode', resolved_mining_mode])
+    ws_sum.append(['Exact Mining Auto Threshold (Subsets)', f"{exact_subset_limit:,}"])
     ws_sum.append(['Tail Detection Algorithm', f"Automatic Geometric Elbow ({min_tail_pct}%–{max_tail_pct}%)"])
     ws_sum.append(['Representative Selection Rule', 'Best-Fit to ES during algorithm (Overlap -> Energy -> Magnitude), 1:1 per dataset'])
     ws_sum.append(['Min / Max Sequence Length (L_min – L_max)', f"{min_es_length} – {max_es_length}"])
     ws_sum.append(['Max Chance Match Per Dataset P_ds(L_min)', f"{max_p_ds_val:.6f}" if max_p_ds_val is not None else 'N/A'])
     ws_sum.append(['Candidate Signatures Tested (M)', total_mined])
-    ws_sum.append(['Bonferroni Threshold (alpha / M)', f"{bonferroni_threshold:.3e}"])
+    ws_sum.append(['Multiple-Testing Correction', f"Bonferroni (alpha_r / M = {bonferroni_threshold:.3e})" if use_bonferroni else f"Unadjusted (alpha_r = {bonferroni_threshold:.3e})"])
     ws_sum.append(['Min Distinct Dataset Recurrence (r_min)', eff_min_recurrence if eff_min_recurrence <= total_rois else f"None (> {total_rois})"])
     ws_sum.append(['Chance Recurrence Tail P(X >= r_min)', f"{p_val_at_r_min:.3e}" if p_val_at_r_min is not None else 'N/A'])
     ws_sum.append(['Total Datasets Analyzed', total_rois])
@@ -2224,8 +2259,14 @@ def run_user_pipeline(
         'total_g': total_g,
         'total_unique_features': len(all_features),
         'shared_all_datasets': len(shared_all_features),
-        'param_mode': param_mode,
-        'alpha': alpha,
+        'param_mode': eff_param_mode,
+        'length_mode': eff_length_mode,
+        'recurrence_mode': eff_rec_mode,
+        'alpha': alpha_len,
+        'alpha_length': alpha_len,
+        'alpha_recurrence': alpha_rec,
+        'use_bonferroni': use_bonferroni,
+        'exact_subset_limit': exact_subset_limit,
         'min_es_length': min_es_length,
         'max_es_length': max_es_length,
         'min_g_recurrence': eff_min_recurrence if eff_min_recurrence <= total_rois else None,
@@ -2257,8 +2298,14 @@ def run_user_pipeline(
         output_path=html_report_path,
         summary=summary,
         params={
-            'param_mode': param_mode,
-            'alpha': alpha,
+            'param_mode': eff_param_mode,
+            'length_mode': eff_length_mode,
+            'recurrence_mode': eff_rec_mode,
+            'alpha': alpha_len,
+            'alpha_length': alpha_len,
+            'alpha_recurrence': alpha_rec,
+            'use_bonferroni': use_bonferroni,
+            'exact_subset_limit': exact_subset_limit,
             'min_es_length': min_es_length,
             'max_es_length': max_es_length,
             'threshold': threshold,

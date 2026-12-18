@@ -180,9 +180,13 @@ def _test_statistical_auto_params():
 
     # 2. Exact lab Bonferroni recurrence reference: 6 datasets with p_ds=0.037, M=101 candidates -> r_min=4
     p_ds_6 = {f"ds{i}": 0.037 for i in range(1, 7)}
-    r_min, p_tail = compute_min_recurrence(p_ds_6, n_candidates=101, alpha=0.05)
+    r_min, p_tail = compute_min_recurrence(p_ds_6, n_candidates=101, alpha=0.05, use_bonferroni=True)
     assert r_min == 4, f"Expected r_min=4 on 6-dataset reference, got {r_min}"
     assert p_tail[4] <= 0.05 / 101 and p_tail[3] > 0.05 / 101
+
+    # 2B. Unadjusted (use_bonferroni=False): threshold is 0.05 directly -> r_min drops to 2
+    r_unadj, _ = compute_min_recurrence(p_ds_6, n_candidates=101, alpha=0.05, use_bonferroni=False)
+    assert r_unadj == 2, f"Expected r_min=2 when Bonferroni is disabled on 6-dataset ref, got {r_unadj}"
 
     # 3. Too few datasets (2 datasets with p=0.037, M=101) -> r_min must be None (not significant)
     r_none, _ = compute_min_recurrence({"ds1": 0.037, "ds2": 0.037}, n_candidates=101, alpha=0.05)
@@ -242,6 +246,26 @@ def test_run():
     run_dir_auto = os.path.dirname(opt_es_auto)
     if os.path.exists(run_dir_auto) and "Run_" in run_dir_auto:
         shutil.rmtree(run_dir_auto, ignore_errors=True)
+
+    # 2C. Hybrid Mode (Auto Length + Manual Recurrence r>=2 + custom exact_subset_limit)
+    res_hyb = execute_pipeline_job(
+        uploaded_files=eval_files,
+        min_tail_pct=0.5,
+        max_tail_pct=20.0,
+        min_rec=2,
+        lang='en',
+        length_mode='Auto',
+        recurrence_mode='Manual',
+        alpha_length=0.05,
+        alpha_recurrence=0.05,
+        use_bonferroni=False,
+        exact_subset_limit=500000
+    )
+    assert "Hybrid" in res_hyb[0], "Hybrid banner missing in GUI summary HTML"
+    run_dir_hyb = os.path.dirname(res_hyb[6])
+    if os.path.exists(run_dir_hyb) and "Run_" in run_dir_hyb:
+        shutil.rmtree(run_dir_hyb, ignore_errors=True)
+    print(f"   - Hybrid Mode (Auto Length + Manual Recurrence + Bonf OFF) PASSED ({len(res_hyb[3])} ES).")
 
     # 2B. Manual Mode (Explicit Custom Range L=3..8, r>=2)
     res = execute_pipeline_job(
