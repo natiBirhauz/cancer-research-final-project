@@ -783,7 +783,7 @@ def get_deliverables_info_html(lang='en'):
                     <strong>3. Deliverables_Bundle.zip</strong> {info_icon("ארכיון ZIP מרוכז הכולל את כל קבצי הפלט והדוח המסכם להורדה בלחיצה אחת.")}
                 </div>
                 <div style="border:1px solid #E2E8F0; padding:8px 10px; border-radius:6px; background:#F8FAFC;">
-                    <strong>4. קבצים משלימים (אופציונלי)</strong> {info_icon("Anchor_Strategies_Comparison.xlsx (סיכום מדדי אסטרטגיית הפתרון Hybrid Multi-Objective) ו-ES_Combinations.csv (רשימת כל החתימות החוזרות שעברו את סף החזרתיות r_min).")}
+                    <strong>4. ES_Combinations.csv (אופציונלי)</strong> {info_icon("רשימת כל החתימות המועמדות שעברו את סף החזרתיות r_min בכל האורכים (כולל L=5, 6 ומעלה) לחקירה מתקדמת.")}
                 </div>
             </div>
         </div>
@@ -804,7 +804,7 @@ def get_deliverables_info_html(lang='en'):
                 <strong>3. Deliverables_Bundle.zip</strong> {info_icon("Consolidated ZIP archive containing the Master Excel workbook, HTML summary report, and supplementary tables.")}
             </div>
             <div style="border:1px solid #E2E8F0; padding:8px 10px; border-radius:6px; background:#F8FAFC;">
-                <strong>4. Advanced / Optional Files</strong> {info_icon("Anchor_Strategies_Comparison.xlsx (Hybrid Multi-Objective solver performance summary) and ES_Combinations.csv (all recurring candidate signatures passing the r_min threshold).")}
+                <strong>4. ES_Combinations.csv (Optional)</strong> {info_icon("Full list of all candidate signatures passing the r_min threshold across all lengths (including L=5, 6+) for deep inspection.")}
             </div>
         </div>
     </div>
@@ -891,7 +891,7 @@ def run_precheck_job(
                     <div style="background:#FFFFFF; border:1px solid #93C5FD; border-radius:8px; padding:10px;">
                         <div style="font-size:0.78rem; color:#1E40AF; font-weight:bold;">המלצה סטטיסטית אוטומטית (Auto) {info_icon("איך זה מחושב? (1) אורך L_min: לכל אורך אפשרי מחושב הסיכוי שחתימה אקראית תתאים לדגימה סתם במקרה לפי גודל הפאנל N וגדלי הזנבות t; נבחר האורך הקצר ביותר שבו הסיכוי הזה קטן מ-alpha_L (ברירת מחדל 5%). (2) אורך מקסימלי L_max = גודל הזנב הגדול ביותר. (3) סף חזרתיות משוער לכל אורך r_min(L) לפי פואסון-בינומי + בונפרוני (המספר הסופי נקבע לאחר כריית המועמדים M).")}</div>
                         <div style="font-size:0.95rem; font-weight:800; color:#1D4ED8; margin-top:4px;"><span class="ltr-span">L={auto_l_min_str}&ndash;{info['auto_l_max']} | {auto_r_summary}</span></div>
-                        <div style="font-size:0.75rem; color:#475569; margin-top:2px;">סיכוי התאמה מקרית באורך <span class="ltr-span">{auto_l_min_str}</span>: <span class="ltr-span">{auto_p_pct}</span> (סף: <span class="ltr-span">{alpha_l_pct}</span>)</div>
+                        <div style="font-size:0.74rem; color:#475569; margin-top:2px;">סיכוי התאמה מקרית באורך <span class="ltr-span">{auto_l_min_str}</span>: <span class="ltr-span">{auto_p_pct}</span> (סף <span class="ltr-span">&alpha;<sub>L</sub>={alpha_l_pct}</span> &mdash; לשינוי בהגדרות מתקדמות)</div>
                     </div>
                     <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
                         <div style="font-size:0.78rem; color:#475569; font-weight:bold;">הערכת זמן ריצה צפוי {info_icon("זמן משוער להרצת כריית החתימות, בחירת הסט המינימלי, חישוב R² והפקת כל הדוחות.")}</div>
@@ -922,7 +922,7 @@ def run_precheck_job(
                 <div style="background:#FFFFFF; border:1px solid #93C5FD; border-radius:8px; padding:10px;">
                     <div style="font-size:0.78rem; color:#1E40AF; font-weight:bold;">Auto Statistical Preview {info_icon("How it is computed: (1) L_min is the shortest length where the worst-case chance of a random signature matching a sample (based on panel size N and tail sizes t) falls at or below alpha_L (default 5%). (2) L_max equals the largest tail. (3) Estimated per-length recurrence r_min(L) via Poisson-Binomial + Bonferroni (finalized after mining M candidates).")}</div>
                     <div style="font-size:0.95rem; font-weight:800; color:#1D4ED8; margin-top:4px;">L={auto_l_min_str}&ndash;{info['auto_l_max']} | {auto_r_summary}</div>
-                    <div style="font-size:0.75rem; color:#475569; margin-top:2px;">Max chance match at L={auto_l_min_str}: {auto_p_pct} (limit: {alpha_l_pct})</div>
+                    <div style="font-size:0.74rem; color:#475569; margin-top:2px;">Max chance match at L={auto_l_min_str}: {auto_p_pct} (limit &alpha;<sub>L</sub>={alpha_l_pct} &mdash; editable in Advanced)</div>
                 </div>
                 <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
                     <div style="font-size:0.78rem; color:#475569; font-weight:bold;">Estimated Runtime {info_icon("Estimated wall-clock time to complete candidate ES mining, greedy Set Cover optimization, R² evaluation, and report generation.")}</div>
@@ -1404,10 +1404,8 @@ def build_app():
                 dl_html_report = gr.File(label="🌐 2. Visual Summary Report: Analysis_Summary_Report.html")
                 dl_zip = gr.File(label="📦 3. All-in-One Bundle: Deliverables_Bundle.zip")
 
-            with gr.Accordion("🔬 Optional / Advanced Downloads (Solver Summary & Filtered ES_Combinations.csv)", open=False):
-                with gr.Row():
-                    dl_anchors = gr.File(label="📈 Anchor_Strategies_Comparison.xlsx (Hybrid Solver Summary)")
-                    dl_combos = gr.File(label="📊 ES_Combinations.csv (Recurring Significant Candidates)")
+            with gr.Accordion("🔬 Optional Download: All Significant Candidate Signatures (ES_Combinations.csv)", open=False):
+                dl_combos = gr.File(label="📊 ES_Combinations.csv (All Recurring Significant Candidates across L_min..L_max)")
 
         # =====================================================================
         # EVENT HANDLERS: WIZARD NAVIGATION, LANGUAGE SWITCH, PRE-CHECK & RUN
@@ -1504,12 +1502,38 @@ def build_app():
             ]
         )
 
-        # Pre-check automatically runs when files, tail bounds, alphas, or Bonferroni change
+        # Upload handler: runs Pre-Flight Check AND automatically syncs Manual fields (L_min, L_max, r_min) to the uploaded data's optimal values
+        def on_upload_precheck(uploaded_files, min_tp, max_tp, a_l, a_r, bonf_v, cur_lang):
+            pre_html = run_precheck_job(uploaded_files, min_tp, max_tp, a_l, a_r, bonf_v, lang=cur_lang)
+            if not uploaded_files:
+                return pre_html, gr.update(), gr.update(), gr.update()
+            file_list = [f.name if hasattr(f, 'name') else str(f) for f in (uploaded_files if isinstance(uploaded_files, list) else [uploaded_files])]
+            try:
+                info = inspect_user_data(
+                    file_paths=file_list,
+                    min_tail_pct=0.5 if min_tp is None else float(min_tp),
+                    max_tail_pct=20.0 if max_tp is None else float(max_tp),
+                    alpha_length=0.05 if a_l is None else float(a_l),
+                    alpha_recurrence=0.05 if a_r is None else float(a_r),
+                    use_bonferroni=bool(bonf_v)
+                )
+                opt_min_l = int(info['auto_l_min']) if info.get('auto_l_min') is not None else int(info['suggested_min_len'])
+                opt_max_l = max(opt_min_l, int(info['auto_l_max']))
+                opt_min_r = int(info['auto_r_min_est']) if info.get('auto_r_min_est') is not None else 2
+                return pre_html, opt_min_l, opt_max_l, opt_min_r
+            except Exception:
+                return pre_html, gr.update(), gr.update(), gr.update()
+
         precheck_inputs = [
             upload_input, min_tail_pct_input, max_tail_pct_input,
             alpha_length_input, alpha_rec_input, use_bonferroni_chk, lang_state
         ]
-        for ctrl in [upload_input, min_tail_pct_input, max_tail_pct_input, alpha_length_input, alpha_rec_input, use_bonferroni_chk]:
+        upload_input.change(
+            fn=on_upload_precheck,
+            inputs=precheck_inputs,
+            outputs=[precheck_html, min_len_input, max_len_input, min_rec_input]
+        )
+        for ctrl in [min_tail_pct_input, max_tail_pct_input, alpha_length_input, alpha_rec_input, use_bonferroni_chk]:
             ctrl.change(fn=run_precheck_job, inputs=precheck_inputs, outputs=[precheck_html])
 
         # Language Switcher Handler
@@ -1639,7 +1663,7 @@ def build_app():
             l_mode, r_mode, a_l, a_r, bonf_flag,
             progress=gr.Progress(track_tqdm=False)
         ):
-            return execute_pipeline_job(
+            res = execute_pipeline_job(
                 uploaded_files=files,
                 min_len=min_l,
                 max_len=max_l,
@@ -1657,6 +1681,8 @@ def build_app():
                 use_bonferroni=bonf_flag,
                 progress=progress
             )
+            # Omit redundant 1-row Anchor_Strategies_Comparison.xlsx (index 9) from GUI downloads
+            return res[:9] + (res[10],)
 
         run_btn.click(
             fn=_run_from_ui,
@@ -1685,7 +1711,6 @@ def build_app():
                 dl_opt_es,
                 dl_html_report,
                 dl_zip,
-                dl_anchors,
                 dl_combos
             ]
         )
