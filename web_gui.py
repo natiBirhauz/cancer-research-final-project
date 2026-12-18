@@ -850,40 +850,52 @@ def run_precheck_job(
         )
         auto_l_min_str = str(info['auto_l_min']) if info.get('auto_l_min') is not None else f"{info['suggested_min_len']}*"
         auto_r_summary = info.get('auto_r_min_summary') or (f">={info['auto_r_min_est']}" if info.get('auto_r_min_est') is not None else "N/A")
-        auto_p_str = f"{info['auto_max_p_ds']:.4f}" if info.get('auto_max_p_ds') is not None else "N/A"
+        auto_p_pct = f"{info['auto_max_p_ds'] * 100:.2f}%" if info.get('auto_max_p_ds') is not None else "N/A"
+        alpha_l_pct = f"{alpha_length * 100:g}%"
         bonf_tag_en = "Bonf ON" if bool(use_bonferroni) else "Bonf OFF"
         bonf_tag_he = "בונפרוני פעיל" if bool(use_bonferroni) else "בונפרוני כבוי"
+
+        # Smart marker panel summary (avoid redundant "39 in All (39 in 2+)" on uniform panels)
+        is_uniform_panel = (info['shared_all_datasets'] == info['total_unique_features'])
+        if is_uniform_panel:
+            panel_val_he = f"{info['total_unique_features']:,} סמנים (פאנל אחיד)"
+            panel_sub_he = f"פעילים בזנבות: {info['active_tail_features']:,}"
+            panel_val_en = f"{info['total_unique_features']:,} Markers (Uniform Panel)"
+            panel_sub_en = f"Active in tails: {info['active_tail_features']:,}"
+        else:
+            panel_val_he = f"{info['total_unique_features']:,} סמנים ({info['shared_all_datasets']:,} בכולם)"
+            panel_sub_he = f"משותפים ב-2+ דגימות: {info['shared_2plus_datasets']:,} | פעילים בזנבות: {info['active_tail_features']:,}"
+            panel_val_en = f"{info['total_unique_features']:,} Markers ({info['shared_all_datasets']:,} in All)"
+            panel_sub_en = f"Shared in 2+: {info['shared_2plus_datasets']:,} | Active in tails: {info['active_tail_features']:,}"
+
         if lang == 'he':
             return f"""
             <div class="rtl-box" style="direction:rtl; text-align:right; background:#F0FDF4; border:2px solid #16A34A; border-radius:10px; padding:16px; margin:10px 0;">
                 <div style="font-weight:800; font-size:1.05rem; color:#14532D; margin-bottom:10px;">
                     ✅ בדיקה מקדימה הושלמה בהצלחה (זנבות <span class="ltr-span">{min_tail_pct}%&ndash;{max_tail_pct}%</span>, <span class="ltr-span">&alpha;<sub>L</sub>={alpha_length}</span>, <span class="ltr-span">&alpha;<sub>r</sub>={alpha_recurrence}</span>, {bonf_tag_he})
                 </div>
-                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(185px, 1fr)); gap:12px;">
+                <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(195px, 1fr)); gap:12px;">
                     <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
-                        <div style="font-size:0.78rem; color:#475569; font-weight:bold;">דאטה-סטים ווקטורים שזוהו {info_icon("מספר הדגימות התקינות שנקראו ומספר וקטורי ה-G הפעילים הכולל שחולץ מהן (ללא G0).")}</div>
-                        <div style="font-size:1.2rem; font-weight:800; color:#0F172A; margin-top:4px;">{info['num_datasets']} דאטה-סטים | {info['total_g_vectors']:,} וקטורי G</div>
+                        <div style="font-size:0.78rem; color:#475569; font-weight:bold;">דגימות ווקטורי G שזוהו {info_icon("מספר הדגימות התקינות שנקראו ומספר וקטורי ה-G הפעילים הכולל שחולץ מהן (ללא G0).")}</div>
+                        <div style="font-size:1.18rem; font-weight:800; color:#0F172A; margin-top:4px;">{info['num_datasets']} דגימות | {info['total_g_vectors']:,} וקטורי G</div>
                     </div>
                     <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
-                        <div style="font-size:0.78rem; color:#475569; font-weight:bold;">סה"כ חלבונים / גנים ייחודיים {info_icon("סך הסמנים השונים שזוהו בכל הקבצים, וכמה מתוכם נכנסו בפועל לזנבות הפעילים לאחר זיהוי המרפק הגיאומטרי.")}</div>
-                        <div style="font-size:1.2rem; font-weight:800; color:#0F172A; margin-top:4px;">{info['total_unique_features']:,} (פעילים בזנבות: {info['active_tail_features']:,})</div>
+                        <div style="font-size:0.78rem; color:#475569; font-weight:bold;">פאנל סמנים (חלבונים / גנים) {info_icon("מספר החלבונים או הגנים הייחודיים בדאטה, האם הפאנל אחיד בכל הדגימות (או כמה משותפים לכולן), וכמה מהם נכנסו בפועל לזנבות הפעילים לאחר המרפק הגיאומטרי.")}</div>
+                        <div style="font-size:1.12rem; font-weight:800; color:#0369A1; margin-top:4px;">{panel_val_he}</div>
+                        <div style="font-size:0.75rem; color:#475569; margin-top:2px;">{panel_sub_he}</div>
                     </div>
                     <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
-                        <div style="font-size:0.78rem; color:#475569; font-weight:bold;">חלבונים / גנים משותפים {info_icon("כמה סמנים מופיעים ב-100% מהדגימות, וכמה משותפים לפחות ל-2 דגימות (סמנים משותפים הם הבסיס לזיהוי חתימות ES חוזרות).")}</div>
-                        <div style="font-size:1.2rem; font-weight:800; color:#0369A1; margin-top:4px;">{info['shared_all_datasets']:,} בכולם ({info['shared_2plus_datasets']:,} ב-2+)</div>
-                    </div>
-                    <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
-                        <div style="font-size:0.78rem; color:#475569; font-weight:bold;">גודל זנב וקטור G (מינ' / חציון / מקס') {info_icon("מספר הסמנים הפעילים בכל וקטור G לאחר המרפק הגיאומטרי. הזנב המקסימלי קובע אוטומטית את L_max.")}</div>
-                        <div style="font-size:1.2rem; font-weight:800; color:#0F172A; margin-top:4px;"><span class="ltr-span">{info['min_tail_len']} / {info['median_tail_len']} / {info['max_tail_len']}</span></div>
+                        <div style="font-size:0.78rem; color:#475569; font-weight:bold;">גודל זנב וקטור G (מינ' / חציון / מקס') {info_icon("מספר הסמנים הפעילים בכל וקטור G לאחר המרפק הגיאומטרי. הזנב המקסימלי קובע אוטומטית את אורך החתימה המקסימלי L_max.")}</div>
+                        <div style="font-size:1.18rem; font-weight:800; color:#0F172A; margin-top:4px;"><span class="ltr-span">{info['min_tail_len']} / {info['median_tail_len']} / {info['max_tail_len']}</span></div>
                     </div>
                     <div style="background:#FFFFFF; border:1px solid #93C5FD; border-radius:8px; padding:10px;">
-                        <div style="font-size:0.78rem; color:#1E40AF; font-weight:bold;">תצוגה מקדימה סטטיסטית (Auto) {info_icon("טווח האורך L_min-L_max וסף החזרתיות המשוער לכל אורך r_min(L) שנגזרו מהדאטה שלך. max P_ds הוא הסיכוי המקסימלי שחתימה אקראית באורך L_min תתאים לדגימה סתם במקרה (נדרש <= alpha_L). הסף המדויק נקבע לאחר ספירת המועמדים M.")}</div>
+                        <div style="font-size:0.78rem; color:#1E40AF; font-weight:bold;">המלצה סטטיסטית אוטומטית (Auto) {info_icon("איך זה מחושב? (1) אורך L_min: לכל אורך אפשרי מחושב הסיכוי שחתימה אקראית תתאים לדגימה סתם במקרה לפי גודל הפאנל N וגדלי הזנבות t; נבחר האורך הקצר ביותר שבו הסיכוי הזה קטן מ-alpha_L (ברירת מחדל 5%). (2) אורך מקסימלי L_max = גודל הזנב הגדול ביותר. (3) סף חזרתיות משוער לכל אורך r_min(L) לפי פואסון-בינומי + בונפרוני (המספר הסופי נקבע לאחר כריית המועמדים M).")}</div>
                         <div style="font-size:0.95rem; font-weight:800; color:#1D4ED8; margin-top:4px;"><span class="ltr-span">L={auto_l_min_str}&ndash;{info['auto_l_max']} | {auto_r_summary}</span></div>
-                        <div style="font-size:0.74rem; color:#475569; margin-top:2px;">סיכוי התאמה מקרית: <span class="ltr-span">max P<sub>ds</sub>={auto_p_str}</span></div>
+                        <div style="font-size:0.75rem; color:#475569; margin-top:2px;">סיכוי התאמה מקרית באורך <span class="ltr-span">{auto_l_min_str}</span>: <span class="ltr-span">{auto_p_pct}</span> (סף: <span class="ltr-span">{alpha_l_pct}</span>)</div>
                     </div>
                     <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
                         <div style="font-size:0.78rem; color:#475569; font-weight:bold;">הערכת זמן ריצה צפוי {info_icon("זמן משוער להרצת כריית החתימות, בחירת הסט המינימלי, חישוב R² והפקת כל הדוחות.")}</div>
-                        <div style="font-size:1.2rem; font-weight:800; color:#15803D; margin-top:4px;">~{info['estimated_time_sec']} שניות</div>
+                        <div style="font-size:1.18rem; font-weight:800; color:#15803D; margin-top:4px;">~{info['estimated_time_sec']} שניות</div>
                     </div>
                 </div>
             </div>
@@ -893,31 +905,28 @@ def run_precheck_job(
             <div style="font-weight:800; font-size:1.05rem; color:#14532D; margin-bottom:10px;">
                 ✅ Pre-Flight Dataset Inspection Complete (Geometric Elbow Tails: {min_tail_pct}%&ndash;{max_tail_pct}%, &alpha;<sub>L</sub>={alpha_length}, &alpha;<sub>r</sub>={alpha_recurrence}, {bonf_tag_en})
             </div>
-            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(185px, 1fr)); gap:12px;">
+            <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(195px, 1fr)); gap:12px;">
                 <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
                     <div style="font-size:0.78rem; color:#475569; font-weight:bold;">Detected Datasets &amp; G-Vectors {info_icon("Total valid SA datasets parsed and active G-vectors extracted across them (excluding G0).")}</div>
-                    <div style="font-size:1.2rem; font-weight:800; color:#0F172A; margin-top:4px;">{info['num_datasets']} Datasets | {info['total_g_vectors']:,} Gs</div>
+                    <div style="font-size:1.18rem; font-weight:800; color:#0F172A; margin-top:4px;">{info['num_datasets']} Datasets | {info['total_g_vectors']:,} Gs</div>
                 </div>
                 <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
-                    <div style="font-size:0.78rem; color:#475569; font-weight:bold;">Total Unique Genes / Proteins {info_icon("Total distinct genes/proteins detected across the uploaded files, and how many appear in active Geometric Elbow tails.")}</div>
-                    <div style="font-size:1.2rem; font-weight:800; color:#0F172A; margin-top:4px;">{info['total_unique_features']:,} ({info['active_tail_features']:,} active)</div>
-                </div>
-                <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
-                    <div style="font-size:0.78rem; color:#475569; font-weight:bold;">Shared Genes / Proteins {info_icon("Number of markers present across ALL datasets (100% intersection), and across at least 2 datasets (shared markers enable recurring ES signatures).")}</div>
-                    <div style="font-size:1.2rem; font-weight:800; color:#0369A1; margin-top:4px;">{info['shared_all_datasets']:,} in All ({info['shared_2plus_datasets']:,} in 2+)</div>
+                    <div style="font-size:0.78rem; color:#475569; font-weight:bold;">Marker Panel (Proteins / Genes) {info_icon("Total unique markers detected, whether the panel is uniform across all datasets (or how many are shared), and how many appear in active Geometric Elbow tails.")}</div>
+                    <div style="font-size:1.12rem; font-weight:800; color:#0369A1; margin-top:4px;">{panel_val_en}</div>
+                    <div style="font-size:0.75rem; color:#475569; margin-top:2px;">{panel_sub_en}</div>
                 </div>
                 <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
                     <div style="font-size:0.78rem; color:#475569; font-weight:bold;">G-Tail Size (Min / Median / Max) {info_icon("Distribution of active markers per G-vector after automatic Geometric Elbow detection. The max tail automatically sets L_max.")}</div>
-                    <div style="font-size:1.2rem; font-weight:800; color:#0F172A; margin-top:4px;">{info['min_tail_len']} / {info['median_tail_len']} / {info['max_tail_len']}</div>
+                    <div style="font-size:1.18rem; font-weight:800; color:#0F172A; margin-top:4px;">{info['min_tail_len']} / {info['median_tail_len']} / {info['max_tail_len']}</div>
                 </div>
                 <div style="background:#FFFFFF; border:1px solid #93C5FD; border-radius:8px; padding:10px;">
-                    <div style="font-size:0.78rem; color:#1E40AF; font-weight:bold;">Auto Statistical Preview {info_icon("Data-driven length range (L_min-L_max) and estimated per-length recurrence thresholds r_min(L). max P_ds is the worst-case chance match probability per dataset at L_min (must be <= alpha_L). Exact r_min(L) is finalized after mining M candidates.")}</div>
+                    <div style="font-size:0.78rem; color:#1E40AF; font-weight:bold;">Auto Statistical Preview {info_icon("How it is computed: (1) L_min is the shortest length where the worst-case chance of a random signature matching a sample (based on panel size N and tail sizes t) falls at or below alpha_L (default 5%). (2) L_max equals the largest tail. (3) Estimated per-length recurrence r_min(L) via Poisson-Binomial + Bonferroni (finalized after mining M candidates).")}</div>
                     <div style="font-size:0.95rem; font-weight:800; color:#1D4ED8; margin-top:4px;">L={auto_l_min_str}&ndash;{info['auto_l_max']} | {auto_r_summary}</div>
-                    <div style="font-size:0.74rem; color:#475569; margin-top:2px;">Chance match: max P<sub>ds</sub>={auto_p_str}</div>
+                    <div style="font-size:0.75rem; color:#475569; margin-top:2px;">Max chance match at L={auto_l_min_str}: {auto_p_pct} (limit: {alpha_l_pct})</div>
                 </div>
                 <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
                     <div style="font-size:0.78rem; color:#475569; font-weight:bold;">Estimated Runtime {info_icon("Estimated wall-clock time to complete candidate ES mining, greedy Set Cover optimization, R² evaluation, and report generation.")}</div>
-                    <div style="font-size:1.2rem; font-weight:800; color:#15803D; margin-top:4px;">~{info['estimated_time_sec']} sec</div>
+                    <div style="font-size:1.18rem; font-weight:800; color:#15803D; margin-top:4px;">~{info['estimated_time_sec']} sec</div>
                 </div>
             </div>
         </div>
@@ -1406,20 +1415,23 @@ def build_app():
         start_analysis_btn.click(
             fn=lambda: (gr.update(visible=False), gr.update(visible=True)),
             inputs=[],
-            outputs=[step1_container, step2_container]
+            outputs=[step1_container, step2_container],
+            queue=False
         )
 
         back_to_guide_btn.click(
             fn=lambda: (gr.update(visible=True), gr.update(visible=False)),
             inputs=[],
-            outputs=[step1_container, step2_container]
+            outputs=[step1_container, step2_container],
+            queue=False
         )
 
-        # Independent Auto/Manual toggles: show manual inputs AND disable unused statistical controls when Manual is active
+        # Independent Auto/Manual toggles (queue=False so UI reacts instantaneously even during file upload/pre-check)
         length_mode_radio.change(
             fn=lambda mode: (gr.update(visible=(mode == "Manual")), gr.update(interactive=(mode == "Auto"))),
             inputs=[length_mode_radio],
-            outputs=[len_manual_row, alpha_length_input]
+            outputs=[len_manual_row, alpha_length_input],
+            queue=False
         )
         rec_mode_radio.change(
             fn=lambda mode: (
@@ -1428,7 +1440,8 @@ def build_app():
                 gr.update(interactive=(mode == "Auto"))
             ),
             inputs=[rec_mode_radio],
-            outputs=[rec_manual_row, alpha_rec_input, use_bonferroni_chk]
+            outputs=[rec_manual_row, alpha_rec_input, use_bonferroni_chk],
+            queue=False
         )
 
         # 1-Click Apply Optimal Values Handler (resets all controls + pre-fills data-driven values if files uploaded)
