@@ -180,13 +180,19 @@ def _test_statistical_auto_params():
 
     # 2. Exact lab Bonferroni recurrence reference: 6 datasets with p_ds=0.037, M=101 candidates -> r_min=4
     p_ds_6 = {f"ds{i}": 0.037 for i in range(1, 7)}
-    r_min, p_tail = compute_min_recurrence(p_ds_6, n_candidates=101, alpha=0.05, use_bonferroni=True)
-    assert r_min == 4, f"Expected r_min=4 on 6-dataset reference, got {r_min}"
+    r_min, p_tail = compute_min_recurrence(p_ds_6, n_candidates=101, alpha=0.05, use_bonferroni=True, conditional=True)
+    assert r_min == 4, f"Expected r_min=4 on 6-dataset reference (conditional), got {r_min}"
     assert p_tail[4] <= 0.05 / 101 and p_tail[3] > 0.05 / 101
 
-    # 2B. Unadjusted (use_bonferroni=False): threshold is 0.05 directly -> r_min drops to 2
-    r_unadj, _ = compute_min_recurrence(p_ds_6, n_candidates=101, alpha=0.05, use_bonferroni=False)
-    assert r_unadj == 2, f"Expected r_min=2 when Bonferroni is disabled on 6-dataset ref, got {r_unadj}"
+    # 2B. Unadjusted (use_bonferroni=False): conditional P(X>=r|X>=1)<=0.05 gives r=3; unconditional gives r=2
+    r_unadj_cond, _ = compute_min_recurrence(p_ds_6, n_candidates=101, alpha=0.05, use_bonferroni=False, conditional=True)
+    r_unadj_raw, _ = compute_min_recurrence(p_ds_6, n_candidates=101, alpha=0.05, use_bonferroni=False, conditional=False)
+    assert r_unadj_cond == 3, f"Expected conditional r_min=3 (Bonf OFF), got {r_unadj_cond}"
+    assert r_unadj_raw == 2, f"Expected unconditional r_min=2 (Bonf OFF), got {r_unadj_raw}"
+
+    # 2C. Heterogeneous per-dataset panel sizes N_ds dict support
+    l_het, p_het = compute_min_es_length({"ds1": [3] * 5, "ds2": [4] * 5}, n_proteins={"ds1": 10, "ds2": 40}, alpha=0.05)
+    assert l_het == 3 and p_het["ds1"] > p_het["ds2"] > 0, f"Unexpected heterogeneous N_ds result: {l_het}, {p_het}"
 
     # 3. Too few datasets (2 datasets with p=0.037, M=101) -> r_min must be None (not significant)
     r_none, _ = compute_min_recurrence({"ds1": 0.037, "ds2": 0.037}, n_candidates=101, alpha=0.05)

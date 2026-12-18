@@ -109,15 +109,25 @@ def tail_proteins(names, values, is_g0=False, min_tail_pct=0.5, max_tail_pct=20.
 def compute_p_ds_for_length(tail_sizes_per_dataset, n_proteins, L):
     """
     Computes P_ds(L) for each dataset at a specific candidate length L:
-      P_g(L) = C(t, L) / C(N, L) * 2^(1 - L)  (if t >= L else 0)
+      P_g(L) = C(t, L) / C(N_ds, L) * 2^(1 - L)  (if t >= L else 0)
       P_ds(L) = 1 - prod_g (1 - P_g(L))
+    `n_proteins` may be a single int N (shared panel) or a dict {ds: N_ds} (heterogeneous panels).
     """
     p_ds = {}
-    if n_proteins < L or L < 1:
+    if L < 1:
         return {ds: 0.0 for ds in tail_sizes_per_dataset}
-    denom = math.comb(n_proteins, L)
+    is_dict = isinstance(n_proteins, dict)
     sign_factor = 2 ** (1 - L)
+    denom_cache = {}
     for ds, tails in tail_sizes_per_dataset.items():
+        n_ds = int(n_proteins.get(ds, 0)) if is_dict else int(n_proteins)
+        if n_ds < L:
+            p_ds[ds] = 0.0
+            continue
+        denom = denom_cache.get(n_ds)
+        if denom is None:
+            denom = math.comb(n_ds, L)
+            denom_cache[n_ds] = denom
         p_none = 1.0
         for t in tails:
             p_g = (math.comb(t, L) / denom) * sign_factor if t >= L else 0.0
@@ -129,30 +139,17 @@ def compute_p_ds_for_length(tail_sizes_per_dataset, n_proteins, L):
 def compute_min_es_length(tail_sizes_per_dataset, n_proteins, alpha=0.05):
     """
     Data-driven minimal ES length (L_min), derived statistically from the data instead of a fixed value.
-
-    Idea: a short ES matches many G vectors just by chance. We pick the smallest
-    length L for which a RANDOM signature of length L has a small chance (<= alpha)
-    of fully matching at least one G vector in every dataset (worst-case max P_ds <= alpha).
-
-    Input:
-      tail_sizes_per_dataset : {dataset_name: [tail size of G1, tail size of G2, ...]}
-                               (number of proteins in each G's elbow tail; G0 excluded)
-      n_proteins             : N, number of proteins in the panel
-      alpha                  : allowed chance-match probability per dataset (default 0.05)
-
-    Output:
-      (L_min, {dataset: P_ds(L_min)})   -- L_min is None if no length is specific enough
-                                           (tails too small / panel too small).
-    L_max: no fixed value is needed - an ES cannot be longer than the largest tail in the data.
+    Supports either a single int `n_proteins` or a per-dataset dict `{ds: N_ds}` for heterogeneous panels.
     """
     all_tails = [t for ts in tail_sizes_per_dataset.values() for t in ts]
-    if not all_tails or n_proteins < 2:
+    max_n = max(n_proteins.values(), default=0) if isinstance(n_proteins, dict) else int(n_proteins)
+    if not all_tails or max_n < 2:
         return None, {}
     max_tail = max(all_tails)
     if max_tail < 2:
         return None, {}
     p_ds = {}
-    upper_l = min(max_tail, n_proteins)
+    upper_l = min(max_tail, max_n)
     for L in range(2, upper_l + 1):
         p_ds = compute_p_ds_for_length(tail_sizes_per_dataset, n_proteins, L)
         if p_ds and max(p_ds.values()) <= alpha:
@@ -160,20 +157,21 @@ def compute_min_es_length(tail_sizes_per_dataset, n_proteins, alpha=0.05):
     return None, p_ds
 
 
-def compute_min_recurrence(p_ds, n_candidates, alpha=0.05, use_bonferroni=True):
+def compute_min_recurrence(p_ds, n_candidates, alpha=0.05, use_bonferroni=True, conditional=True):
     """
     Data-driven minimal recurrence (r_min) via exact Poisson-Binomial DP + optional Bonferroni correction.
-    Replaces the fixed "at least 2 datasets" rule with a dataset-size-adaptive threshold.
 
     Input:
-      p_ds           : {dataset: P_ds} chance that a random ES of the chosen length matches
-                       each dataset (the second output of compute_min_es_length)
+      p_ds           : {dataset: P_ds} chance that a random ES of the chosen length matches each dataset
       n_candidates   : M, number of candidate ES that were tested (mined signatures)
       alpha          : significance level (default 0.05)
-      use_bonferroni : if True (default), uses Bonferroni threshold alpha / M; if False, uses alpha directly.
+      use_bonferroni : if True (default), uses Bonferroni threshold alpha / M; if False, uses alpha directly
+      conditional    : if True (default), conditions on X >= 1 (since mined candidates already appeared in
+                       >= 1 dataset): evaluates P(X >= r | X >= 1) = P(X >= r) / P(X >= 1) for r >= 2,
+                       eliminating selection-bias false positives on pure noise cohorts.
 
     Output:
-      (r_min, {r: P(X >= r)})   -- r_min is None if even "all datasets" is not significant.
+      (r_min, {r: P_tail(r)})   -- r_min is None if even "all datasets" is not significant.
     """
     if not p_ds:
         return None, {0: 1.0}
@@ -187,17 +185,29 @@ def compute_min_recurrence(p_ds, n_candidates, alpha=0.05, use_bonferroni=True):
         dist = new
     # O(n) exact reverse cumulative tail: tail[r] = P(X >= r)
     n_dist = len(dist)
-    tail = {}
+    raw_tail = {}
     running = 0.0
     for r in range(n_dist - 1, -1, -1):
         running += dist[r]
-        tail[r] = running
+        raw_tail[r] = running
+
     denom = max(1, int(n_candidates)) if use_bonferroni else 1
     threshold = alpha / denom
+
+    if conditional and n_dist > 2:
+        p_ge1 = raw_tail.get(1, 0.0)
+        if p_ge1 <= 0.0:
+            return None, raw_tail
+        eval_tail = {r: (1.0 if r <= 1 else raw_tail[r] / p_ge1) for r in range(n_dist)}
+        for r in range(2, n_dist):
+            if eval_tail[r] <= threshold:
+                return r, eval_tail
+        return None, eval_tail
+
     for r in range(1, n_dist):
-        if tail[r] <= threshold:
-            return r, tail
-    return None, tail
+        if raw_tail[r] <= threshold:
+            return r, raw_tail
+    return None, raw_tail
 
 
 def compute_min_recurrence_per_length(
@@ -206,14 +216,13 @@ def compute_min_recurrence_per_length(
     lengths,
     n_candidates,
     alpha=0.05,
-    use_bonferroni=True
+    use_bonferroni=True,
+    conditional=True
 ):
     """
     Computes the statistically significant minimal recurrence r_min(L) separately for each
     candidate ES length L in `lengths`, using that length's true chance-match probability P_ds(L)
     while controlling Family-Wise Error Rate across all `n_candidates` (M) tested signatures.
-    Longer signatures have dramatically lower P_ds(L) and therefore are not unfairly penalized
-    by the stricter recurrence threshold needed for shorter signatures.
     Returns (r_min_by_len, p_val_by_len).
     """
     r_min_by_len = {}
@@ -221,7 +230,8 @@ def compute_min_recurrence_per_length(
     for L in sorted(set(int(x) for x in lengths)):
         p_ds_l = compute_p_ds_for_length(tail_sizes_per_dataset, n_proteins, L)
         r_l, p_tail_l = compute_min_recurrence(
-            p_ds_l, n_candidates=max(1, int(n_candidates)), alpha=alpha, use_bonferroni=use_bonferroni
+            p_ds_l, n_candidates=max(1, int(n_candidates)), alpha=alpha,
+            use_bonferroni=use_bonferroni, conditional=conditional
         )
         r_min_by_len[L] = r_l
         p_val_by_len[L] = p_tail_l.get(r_l) if r_l is not None else p_tail_l.get(len(p_ds_l))
@@ -463,7 +473,7 @@ def _derive_sample_name(rel_path, existing_names):
         generic_files = {'data', 'dataset', 'tail_proteins', 'tails', 'sa', 'sa_data', 'g', 'l'}
         generic_dirs = {
             'surprisal analysis', 'surprisal_analysis', 'sa', 'data', 'output',
-            'results', 'all patients (without isotope)', 'all_patients', 'input'
+            'results', 'input'
         }
         dir_parts = [
             p.strip() for p in parts[:-1]
@@ -905,7 +915,9 @@ def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_over
         cached_rois, cached_gs = _INGEST_CACHE[cache_key]
         return cached_rois, cached_gs
 
-    auxiliary_tail_names = {'g_tail_4_proteins.xlsx', 'g_tail_4_proteins.xls'}
+    def _is_redundant_aux_tail(fn_low, has_canonical_tail):
+        """Generic rule: if a folder contains canonical `tail_proteins.xlsx`, skip other `*tail*.xls*` duplicates."""
+        return has_canonical_tail and fn_low != 'tail_proteins.xlsx' and 'tail' in fn_low
 
     def _register_sample(sample_name, s_info, s_g_vecs):
         nonlocal skipped_invalid
@@ -984,7 +996,7 @@ def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_over
                         has_canonical_tail = 'tail_proteins.xlsx' in fmap
                         for fn_low in sorted(fmap.keys()):
                             mname, fname, info = fmap[fn_low]
-                            if fn_low in auxiliary_tail_names and has_canonical_tail:
+                            if _is_redundant_aux_tail(fn_low, has_canonical_tail):
                                 skipped_invalid += 1
                                 continue
                             is_xlsx = fn_low.endswith('.xlsx')
@@ -1027,7 +1039,7 @@ def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_over
             has_canonical_tail = 'tail_proteins.xlsx' in fmap
             for fn_low in sorted(fmap.keys()):
                 f = fmap[fn_low]
-                if fn_low in auxiliary_tail_names and has_canonical_tail:
+                if _is_redundant_aux_tail(fn_low, has_canonical_tail):
                     skipped_invalid += 1
                     continue
                 fpath = os.path.join(root, f)
@@ -1103,22 +1115,25 @@ def inspect_user_data(
     med_tail = int(np.median(tail_lengths)) if tail_lengths else 0
     max_tail = int(max(tail_lengths)) if tail_lengths else 0
 
-    # Statistical data-driven parameter preview (L_min, L_max = max_tail, estimated r_min)
+    # Statistical data-driven parameter preview (per-dataset N_ds, L_min, L_max = max_tail, estimated r_min(L))
     tail_sizes_per_ds = defaultdict(list)
     for g in g_data:
         tail_sizes_per_ds[g['roi']].append(g['count'])
-    n_proteins = len(all_features)
-    auto_l_min, auto_p_ds = compute_min_es_length(tail_sizes_per_ds, n_proteins=n_proteins, alpha=alpha_len)
+    n_proteins_per_ds = {
+        r_id: len(set(info.get('proteins', [])) or set().union(*(g['prots'] for g in g_data if g['roi'] == r_id)))
+        for r_id, info in roi_info.items()
+    }
+    auto_l_min, auto_p_ds = compute_min_es_length(tail_sizes_per_ds, n_proteins=n_proteins_per_ds, alpha=alpha_len)
     auto_l_max = max(2, max_tail)
     auto_max_p_ds = round(max(auto_p_ds.values()), 5) if auto_p_ds else None
 
     eff_l_min = auto_l_min if auto_l_min is not None else max(2, min(3, auto_l_max))
     est_load = estimate_combinatorial_load(g_data, eff_l_min, auto_l_max) if auto_l_max >= eff_l_min else 0
-    est_m = max(1, min(est_load, 2000000)) if est_load > 0 else 1
+    est_m = max(1, est_load) if est_load > 0 else 1
     preview_lengths = list(range(eff_l_min, auto_l_max + 1)) if auto_l_max >= eff_l_min else [eff_l_min]
     raw_r_prev, _ = (
         compute_min_recurrence_per_length(
-            tail_sizes_per_ds, n_proteins=n_proteins, lengths=preview_lengths,
+            tail_sizes_per_ds, n_proteins=n_proteins_per_ds, lengths=preview_lengths,
             n_candidates=est_m, alpha=alpha_rec, use_bonferroni=use_bonferroni
         )
         if auto_p_ds else ({}, {})
@@ -1718,11 +1733,16 @@ def run_user_pipeline(
     total_rois = len(roi_info)
     total_available_var = sum(g['weight'] for g in g_data)
 
-    # Compute feature sharing statistics across datasets
-    ds_sets = [set(info.get('proteins', [])) or set().union(*(g['prots'] for g in g_data if g['roi'] == r_id)) for r_id, info in roi_info.items()]
+    # Compute feature sharing statistics & per-dataset panel sizes N_ds (supports heterogeneous panels!)
+    ds_sets_map = {
+        r_id: (set(info.get('proteins', [])) or set().union(*(g['prots'] for g in g_data if g['roi'] == r_id)))
+        for r_id, info in roi_info.items()
+    }
+    ds_sets = list(ds_sets_map.values())
     all_features = set().union(*ds_sets) if ds_sets else set()
     shared_all_features = set.intersection(*ds_sets) if ds_sets else set()
     n_proteins = len(all_features)
+    n_proteins_per_ds = {r_id: len(pset) for r_id, pset in ds_sets_map.items()}
 
     # Build tail sizes per dataset (G0 already excluded during ingestion)
     tail_sizes_per_ds = defaultdict(list)
@@ -1732,13 +1752,13 @@ def run_user_pipeline(
 
     stat_note = ""
     if eff_length_mode == 'Auto':
-        stat_l_min, stat_p_ds = compute_min_es_length(tail_sizes_per_ds, n_proteins=n_proteins, alpha=alpha_len)
+        stat_l_min, stat_p_ds = compute_min_es_length(tail_sizes_per_ds, n_proteins=n_proteins_per_ds, alpha=alpha_len)
         max_es_length = max(2, int(max_tail_len))
         if stat_l_min is not None:
             min_es_length = int(stat_l_min)
         else:
             min_es_length = max(2, min(3, max_es_length))
-            stat_p_ds = compute_p_ds_for_length(tail_sizes_per_ds, n_proteins=n_proteins, L=min_es_length)
+            stat_p_ds = compute_p_ds_for_length(tail_sizes_per_ds, n_proteins=n_proteins_per_ds, L=min_es_length)
             stat_note = (
                 f"No ES length achieved max P_ds <= {alpha_len} (panel N={n_proteins}, max tail={max_tail_len}); "
                 f"evaluated from L={min_es_length}..{max_es_length}."
@@ -1750,7 +1770,7 @@ def run_user_pipeline(
             0.15
         )
     else:
-        stat_p_ds = compute_p_ds_for_length(tail_sizes_per_ds, n_proteins=n_proteins, L=min_es_length)
+        stat_p_ds = compute_p_ds_for_length(tail_sizes_per_ds, n_proteins=n_proteins_per_ds, L=min_es_length)
         max_p_ds_val = round(max(stat_p_ds.values()), 6) if stat_p_ds else None
         log(
             f"Loaded {total_g:,} G-vectors across {total_rois} dataset(s) (N={n_proteins:,}). "
@@ -1777,11 +1797,12 @@ def run_user_pipeline(
     if eff_rec_mode == 'Auto':
         raw_r_by_len, p_val_by_len = compute_min_recurrence_per_length(
             tail_sizes_per_ds,
-            n_proteins=n_proteins,
+            n_proteins=n_proteins_per_ds,
             lengths=candidate_lengths,
             n_candidates=max(1, total_mined),
             alpha=alpha_rec,
-            use_bonferroni=use_bonferroni
+            use_bonferroni=use_bonferroni,
+            conditional=True
         )
         r_min_by_len = {}
         for L, r_l in raw_r_by_len.items():
