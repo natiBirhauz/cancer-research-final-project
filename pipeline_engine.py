@@ -2169,13 +2169,38 @@ def run_user_pipeline(
     wb_anc.save(anchor_xlsx_path)
     log("Generated deliverable: Anchor_Strategies_Comparison.xlsx", 0.70)
 
+    # Attach statistically significant longer extensions (L > L_core) for each selected ES
+    # without altering the minimal 1-to-1 Greedy Set Cover assignments.
+    longer_cands = [
+        (m['len'], m['initial_count'], m['mod'], set(m['mod'].keys()))
+        for m in eligible_modules
+        if m['len'] > min_es_length
+    ]
+    for es in target_strat['selected']:
+        es_mod = es['mod']
+        es_len = es['len']
+        exts = []
+        for m_len, m_cnt, m_mod, m_keys in longer_cands:
+            if m_len > es_len and match_es_g(es_mod, m_mod, m_keys)[0] is not None:
+                exts.append((m_cnt, m_len, m_mod))
+        if exts:
+            exts.sort(key=lambda x: (-x[0], -x[1]))
+            max_ext_len = max(x[1] for x in exts)
+            top_cnt, top_len, top_mod = exts[0]
+            es['longer_ext_summary'] = f"{len(exts)} (up to L={max_ext_len})"
+            es['top_longer_ext'] = f"L={top_len} ({top_cnt} DS): {tuple_to_str(top_mod, max_items=25)}"
+        else:
+            es['longer_ext_summary'] = "0"
+            es['top_longer_ext'] = "-"
+
     # 3. Build Streamlined Master Excel Deliverable: Optimal_ES_Result.xlsx (5 Non-Redundant Sheets)
     log("Constructing Streamlined Master Workbook: Optimal_ES_Result.xlsx...", 0.80)
     headers_es = [
         'Rank', 'ES_Label', 'Sequence_Length', 'New_G_Covered',
         'Direct_Matches_(+)', 'Inverse_Matches_(-)', 'Cumulative_G_Covered',
         'Coverage_%', 'New_Variance_Weight', 'Cumulative_Variance_%',
-        'Datasets_Covered_Count', 'Mean_Fit_%', 'Exact_Sign_Sequence'
+        'Datasets_Covered_Count', 'Mean_Fit_%', 'Exact_Sign_Sequence',
+        'Longer_Extensions', 'Top_Longer_Extension'
     ]
 
     wb = openpyxl.Workbook()
@@ -2227,7 +2252,8 @@ def run_user_pipeline(
             rk, es['lbl'], es['len'], len(es['new_g']), d_cnt, i_cnt,
             cum_g_local, round(cum_g_local / total_g * 100, 2) if total_g > 0 else 0.0,
             round(es['var_gain'], 4), round(cum_var_local / total_available_var * 100, 2) if total_available_var > 0 else 0.0,
-            ds_cnt, es['mean_fit_pct'], tuple_to_str(es['mod'])
+            ds_cnt, es['mean_fit_pct'], tuple_to_str(es['mod']),
+            es.get('longer_ext_summary', '0'), es.get('top_longer_ext', '-')
         ])
 
     # Sheet 3: ES_Conflict_Free_Matrix (Direct reflection of algorithm's 1-to-1 Best-Fit assignments)
@@ -2349,7 +2375,9 @@ def run_user_pipeline(
             'Coverage_%': f"{(cum_g / total_g * 100.0):.1f}%" if total_g > 0 else "0.0%",
             'Variance_%': f"{(cum_var / total_available_var * 100.0):.1f}%" if total_available_var > 0 else "0.0%",
             'Mean_Fit_%': f"{es['mean_fit_pct']:.1f}%",
-            'Exact_Sign_Sequence': tuple_to_str(es['mod'], max_items=25)
+            'Exact_Sign_Sequence': tuple_to_str(es['mod'], max_items=25),
+            'Longer_Extensions': es.get('longer_ext_summary', '0'),
+            'Top_Longer_Extension': es.get('top_longer_ext', '-')
         })
     df_es = pd.DataFrame(es_preview_rows)
 
