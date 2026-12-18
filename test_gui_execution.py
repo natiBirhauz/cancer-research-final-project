@@ -2,13 +2,14 @@
 test_gui_execution.py
 ---------------------
 Automated verification suite for the Surprisal Analysis (SA) – Minimal Exact Sign
-Signatures (ES) Discovery Platform (v3.0):
+Signatures (ES) Discovery Platform (v4.0):
 0A. Unit-test Automatic Geometric Elbow tail detector (find_tails_geometric & tail_proteins)
 0B. Unit-test Strict Full-ES Containment (match_es_g)
 0C. Unit-test Best-Fit Representative Selection DURING algorithm (beats higher-weight looser G),
     strict r >= 2 stopping (no r=1 fallback), and honest N/A R² on tail-only inputs
-1.  Pre-Flight Dataset Check (inspect_user_data & run_precheck_job)
-2.  Full Pipeline & Strict 1-to-1 Mathematical Invariants on PDE cohort
+0D. Unit-test Statistical Auto-Parameters (compute_min_es_length & compute_min_recurrence)
+1.  Pre-Flight Dataset Check (inspect_user_data & run_precheck_job with Auto statistical preview)
+2.  Full Pipeline & Strict 1-to-1 Mathematical Invariants on PDE cohort (both Auto & Manual modes)
 3.  High-Dimensional Scalability Test (large gene panel with Min Sequence Length = 300)
 """
 
@@ -22,6 +23,8 @@ import pandas as pd
 from pipeline_engine import (
     find_tails_geometric,
     tail_proteins,
+    compute_min_es_length,
+    compute_min_recurrence,
     compute_es_g_fit,
     inspect_user_data,
     mine_candidate_signatures,
@@ -133,7 +136,7 @@ def _test_best_fit_and_honest_metrics():
         summary_bf, df_es_bf, df_mat_bf, df_ds_bf, _ = run_user_pipeline(
             file_paths=[p_a, p_b], min_es_length=3, max_es_length=5,
             min_g_recurrence=2, min_tail_pct=0.5, max_tail_pct=20.0,
-            output_dir=out_dir
+            param_mode='Manual', output_dir=out_dir
         )
         assert summary_bf['es_count'] == 1, f"Expected 1 recurring ES, got {summary_bf['es_count']}"
         row_a = df_mat_bf[df_mat_bf['Dataset'] == 'Sample_A'].iloc[0]
@@ -157,7 +160,7 @@ def _test_best_fit_and_honest_metrics():
         out_disj = os.path.join(tmp_dir, "out_disjoint")
         sum_disj, df_es_disj, _, df_ds_disj, _ = run_user_pipeline(
             file_paths=[tb1, tb2], min_es_length=3, max_es_length=5,
-            min_g_recurrence=2, output_dir=out_disj
+            min_g_recurrence=2, param_mode='Manual', output_dir=out_disj
         )
         assert sum_disj['es_count'] == 0, f"Disjoint datasets MUST stop with 0 ES (no r=1 fallback!), got {sum_disj['es_count']}"
         assert sum_disj['avg_r2_optimal'] is None, f"Tail-only input MUST return R²=None (not fake 1.0), got {sum_disj['avg_r2_optimal']}"
@@ -165,6 +168,30 @@ def _test_best_fit_and_honest_metrics():
         print("   - Strict r>=2 stopping (0 ES on disjoint samples) & honest N/A R² PASSED.")
     finally:
         shutil.rmtree(tmp_dir, ignore_errors=True)
+
+
+def _test_statistical_auto_params():
+    print("\n0D. Unit-Testing Statistical Auto-Parameters (compute_min_es_length & compute_min_recurrence)...")
+    # 1. Exact lab PDE reference example: N=10 proteins, elbow tails 3-4, 9 Gs per dataset
+    tails = {"ds1": [3] * 9, "ds2": [4, 4, 3, 3, 3, 4, 3, 3, 3]}
+    l_min, p_ds = compute_min_es_length(tails, n_proteins=10, alpha=0.05)
+    assert l_min == 3, f"Expected L_min=3 on PDE reference, got {l_min}"
+    assert abs(p_ds["ds1"] - 0.0186) < 0.002 and abs(p_ds["ds2"] - 0.0369) < 0.002, f"Unexpected p_ds: {p_ds}"
+
+    # 2. Exact lab Bonferroni recurrence reference: 6 datasets with p_ds=0.037, M=101 candidates -> r_min=4
+    p_ds_6 = {f"ds{i}": 0.037 for i in range(1, 7)}
+    r_min, p_tail = compute_min_recurrence(p_ds_6, n_candidates=101, alpha=0.05)
+    assert r_min == 4, f"Expected r_min=4 on 6-dataset reference, got {r_min}"
+    assert p_tail[4] <= 0.05 / 101 and p_tail[3] > 0.05 / 101
+
+    # 3. Too few datasets (2 datasets with p=0.037, M=101) -> r_min must be None (not significant)
+    r_none, _ = compute_min_recurrence({"ds1": 0.037, "ds2": 0.037}, n_candidates=101, alpha=0.05)
+    assert r_none is None, f"Expected None when 2 datasets cannot pass Bonferroni, got {r_none}"
+
+    # 4. Panel too small / tails too small -> L_min must be None
+    l_none, _ = compute_min_es_length({"ds1": [2] * 5}, n_proteins=4, alpha=0.05)
+    assert l_none is None, f"Expected None when no length reaches alpha=0.05, got {l_none}"
+    print(f"   - Statistical Auto-Params unit assertions PASSED (PDE ref: L_min={l_min}, r_min={r_min}, edge cases OK).")
 
 
 def test_run():
@@ -179,6 +206,7 @@ def test_run():
     print("   - Full-ES Containment unit assertions PASSED.")
 
     _test_best_fit_and_honest_metrics()
+    _test_statistical_auto_params()
 
     print("\n1. Testing Pre-Flight Dataset Inspection (Geometric Elbow Tails)...")
     eval_files = glob.glob('Data for algorithm evaluation/*/data.xlsx')
@@ -194,7 +222,28 @@ def test_run():
     assert "Pre-Flight Dataset Inspection" in pre_html_en
     assert "בדיקה מקדימה" in pre_html_he
 
-    print("\n2. Testing Full Pipeline Execution & Strict 1-to-1 Mathematical Invariants on PDE Cohort...")
+    print("\n2. Testing Full Pipeline Execution & Strict 1-to-1 Mathematical Invariants on PDE Cohort (Auto Statistical & Manual Modes)...")
+    # 2A. Auto Statistical Mode (v4.0 Default)
+    res_auto = execute_pipeline_job(
+        uploaded_files=eval_files,
+        min_tail_pct=0.5,
+        max_tail_pct=20.0,
+        lang='en',
+        param_mode='Auto',
+        alpha=0.05
+    )
+    opt_es_auto = res_auto[6]
+    xl_auto = pd.ExcelFile(opt_es_auto)
+    es_auto = xl_auto.parse('Optimal_ES_SetCover')
+    assert "Auto Statistical" in res_auto[0], "Auto Statistical banner missing in GUI summary HTML"
+    if len(es_auto) > 0:
+        assert (es_auto['Datasets_Covered_Count'] >= 4).all(), f"Auto PDE r_min=4 violated: {es_auto['Datasets_Covered_Count'].min()}"
+    print(f"   - Auto Statistical PDE PASSED: {len(es_auto)} statistically significant ES (L_min=3, L_max=4, r_min=4).")
+    run_dir_auto = os.path.dirname(opt_es_auto)
+    if os.path.exists(run_dir_auto) and "Run_" in run_dir_auto:
+        shutil.rmtree(run_dir_auto, ignore_errors=True)
+
+    # 2B. Manual Mode (Explicit Custom Range L=3..8, r>=2)
     res = execute_pipeline_job(
         uploaded_files=eval_files,
         min_len=3,
@@ -202,7 +251,8 @@ def test_run():
         min_tail_pct=0.5,
         max_tail_pct=20.0,
         min_rec=2,
-        lang='en'
+        lang='en',
+        param_mode='Manual'
     )
 
     (
@@ -295,7 +345,7 @@ def test_run():
     print(f"   - High-dimensional mining mode: {mode_used}, candidates found: {len(seen_high_dim)}")
     assert len(seen_high_dim) > 0, "Expected high-dimensional candidates to be mined"
 
-    print("\nALL v3.0 VERIFICATIONS PASSED SUCCESSFULLY!")
+    print("\nALL v4.0 VERIFICATIONS PASSED SUCCESSFULLY!")
 
 
 if __name__ == '__main__':

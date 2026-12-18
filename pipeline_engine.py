@@ -106,6 +106,93 @@ def tail_proteins(names, values, is_g0=False, min_tail_pct=0.5, max_tail_pct=20.
     return {**neg, **pos}
 
 
+def compute_p_ds_for_length(tail_sizes_per_dataset, n_proteins, L):
+    """
+    Computes P_ds(L) for each dataset at a specific candidate length L:
+      P_g(L) = C(t, L) / C(N, L) * 2^(1 - L)  (if t >= L else 0)
+      P_ds(L) = 1 - prod_g (1 - P_g(L))
+    """
+    p_ds = {}
+    if n_proteins < L or L < 1:
+        return {ds: 0.0 for ds in tail_sizes_per_dataset}
+    denom = math.comb(n_proteins, L)
+    sign_factor = 2 ** (1 - L)
+    for ds, tails in tail_sizes_per_dataset.items():
+        p_none = 1.0
+        for t in tails:
+            p_g = (math.comb(t, L) / denom) * sign_factor if t >= L else 0.0
+            p_none *= (1.0 - p_g)
+        p_ds[ds] = 1.0 - p_none
+    return p_ds
+
+
+def compute_min_es_length(tail_sizes_per_dataset, n_proteins, alpha=0.05):
+    """
+    Data-driven minimal ES length (L_min), derived statistically from the data instead of a fixed value.
+
+    Idea: a short ES matches many G vectors just by chance. We pick the smallest
+    length L for which a RANDOM signature of length L has a small chance (<= alpha)
+    of fully matching at least one G vector in every dataset (worst-case max P_ds <= alpha).
+
+    Input:
+      tail_sizes_per_dataset : {dataset_name: [tail size of G1, tail size of G2, ...]}
+                               (number of proteins in each G's elbow tail; G0 excluded)
+      n_proteins             : N, number of proteins in the panel
+      alpha                  : allowed chance-match probability per dataset (default 0.05)
+
+    Output:
+      (L_min, {dataset: P_ds(L_min)})   -- L_min is None if no length is specific enough
+                                           (tails too small / panel too small).
+    L_max: no fixed value is needed - an ES cannot be longer than the largest tail in the data.
+    """
+    all_tails = [t for ts in tail_sizes_per_dataset.values() for t in ts]
+    if not all_tails or n_proteins < 2:
+        return None, {}
+    max_tail = max(all_tails)
+    if max_tail < 2:
+        return None, {}
+    p_ds = {}
+    upper_l = min(max_tail, n_proteins)
+    for L in range(2, upper_l + 1):
+        p_ds = compute_p_ds_for_length(tail_sizes_per_dataset, n_proteins, L)
+        if p_ds and max(p_ds.values()) <= alpha:
+            return L, p_ds
+    return None, p_ds
+
+
+def compute_min_recurrence(p_ds, n_candidates, alpha=0.05):
+    """
+    Data-driven minimal recurrence (r_min) via exact Poisson-Binomial DP + Bonferroni correction.
+    Replaces the fixed "at least 2 datasets" rule with a dataset-size-adaptive threshold.
+
+    Input:
+      p_ds         : {dataset: P_ds} chance that a random ES of the chosen length matches
+                     each dataset (the second output of compute_min_es_length)
+      n_candidates : M, number of candidate ES that were tested (mined signatures)
+      alpha        : significance level (default 0.05)
+
+    Output:
+      (r_min, {r: P(X >= r)})   -- r_min is None if even "all datasets" is not significant
+                                   (too few datasets to reach Bonferroni significance).
+    """
+    if not p_ds:
+        return None, {0: 1.0}
+    dist = [1.0]  # dist[k] = P(exactly k datasets matched)
+    for p in p_ds.values():
+        p_clamped = max(0.0, min(1.0, float(p)))
+        new = [0.0] * (len(dist) + 1)
+        for k, v in enumerate(dist):
+            new[k] += v * (1.0 - p_clamped)
+            new[k + 1] += v * p_clamped
+        dist = new
+    tail = {r: sum(dist[r:]) for r in range(len(dist))}  # P(X >= r)
+    threshold = alpha / max(1, int(n_candidates))
+    for r in range(1, len(dist)):
+        if tail[r] <= threshold:
+            return r, tail
+    return None, tail
+
+
 def compute_es_g_fit(es_dict, g):
     """
     Quantifies how tightly a matched G-vector `g` represents candidate signature `es_dict`
@@ -871,11 +958,12 @@ def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_over
     return all_roi_info, all_g_data
 
 
-def inspect_user_data(file_paths=None, threshold=0.05, min_tail_pct=0.5, max_tail_pct=20.0):
+def inspect_user_data(file_paths=None, threshold=0.05, min_tail_pct=0.5, max_tail_pct=20.0, alpha=0.05):
     """
     Pre-Flight Dataset Inspection before running the full greedy algorithm.
     Returns counts of datasets, G-vectors, unique & shared genes/proteins,
-    tail length distribution, suggested sequence length bounds, and estimated runtime.
+    tail length distribution, statistical auto-parameters (L_min, L_max, max P_ds, est. r_min),
+    and estimated runtime.
     """
     roi_info, g_data = ingest_user_data(
         file_paths=file_paths, threshold=threshold, min_overlap=1,
@@ -883,6 +971,7 @@ def inspect_user_data(file_paths=None, threshold=0.05, min_tail_pct=0.5, max_tai
     )
     num_datasets = len(roi_info)
     total_g = len(g_data)
+    alpha = max(1e-6, min(0.5, float(alpha)))
 
     # Feature sets per dataset (all features present in dataset)
     dataset_feature_sets = []
@@ -909,13 +998,24 @@ def inspect_user_data(file_paths=None, threshold=0.05, min_tail_pct=0.5, max_tai
     med_tail = int(np.median(tail_lengths)) if tail_lengths else 0
     max_tail = int(max(tail_lengths)) if tail_lengths else 0
 
-    # Suggest sensible sequence lengths based on median/max tail size
-    if med_tail <= 12:
-        sug_min = 3
-        sug_max = max(4, min(10, max_tail))
-    else:
-        sug_min = max(3, int(round(med_tail * 0.15)))
-        sug_max = max(sug_min + 5, int(round(med_tail * 0.60)))
+    # Statistical data-driven parameter preview (L_min, L_max = max_tail, estimated r_min)
+    tail_sizes_per_ds = defaultdict(list)
+    for g in g_data:
+        tail_sizes_per_ds[g['roi']].append(g['count'])
+    n_proteins = len(all_features)
+    auto_l_min, auto_p_ds = compute_min_es_length(tail_sizes_per_ds, n_proteins=n_proteins, alpha=alpha)
+    auto_l_max = max(2, max_tail)
+    auto_max_p_ds = round(max(auto_p_ds.values()), 5) if auto_p_ds else None
+
+    eff_l_min = auto_l_min if auto_l_min is not None else max(2, min(3, auto_l_max))
+    est_load = estimate_combinatorial_load(g_data, eff_l_min, auto_l_max) if auto_l_max >= eff_l_min else 0
+    est_m = max(1, min(est_load, 2000000)) if est_load > 0 else 1
+    auto_r_min_est, _ = compute_min_recurrence(auto_p_ds, n_candidates=est_m, alpha=alpha) if auto_p_ds else (None, {})
+    if auto_r_min_est is not None and num_datasets >= 2:
+        auto_r_min_est = max(2, auto_r_min_est)
+
+    sug_min = eff_l_min
+    sug_max = max(sug_min, auto_l_max)
 
     # Estimate runtime in seconds
     est_sec = round(1.0 + 0.0025 * total_g + 0.04 * num_datasets + (0.0002 * len(all_features)), 1)
@@ -933,6 +1033,11 @@ def inspect_user_data(file_paths=None, threshold=0.05, min_tail_pct=0.5, max_tai
         'max_tail_len': max_tail,
         'suggested_min_len': sug_min,
         'suggested_max_len': sug_max,
+        'auto_l_min': auto_l_min,
+        'auto_l_max': auto_l_max,
+        'auto_max_p_ds': auto_max_p_ds,
+        'auto_r_min_est': auto_r_min_est,
+        'auto_alpha': alpha,
         'estimated_time_sec': est_sec,
         'dataset_names': list(roi_info.keys())
     }
@@ -1294,6 +1399,15 @@ def generate_html_summary_report(output_path, summary, params, df_es, df_mat, df
 
     min_tp = params.get('min_tail_pct', 0.5)
     max_tp = params.get('max_tail_pct', 20.0)
+    param_mode = params.get('param_mode', 'Auto')
+    alpha_val = params.get('alpha', 0.05)
+    max_p_ds_val = summary.get('max_p_ds')
+    bonf_val = summary.get('bonferroni_threshold')
+    stat_note = summary.get('stat_note', '')
+    p_ds_str = f"{max_p_ds_val:.5f}" if max_p_ds_val is not None else "N/A"
+    bonf_str = f"{bonf_val:.2e}" if bonf_val is not None else "N/A"
+    mode_label = f"Auto (Statistical, &alpha;={alpha_val})" if param_mode == "Auto" else "Manual (Custom Range)"
+    stat_note_html = f'<div style="background:#FEF3C7; border:1px solid #F59E0B; color:#92400E; padding:10px 14px; border-radius:6px; margin-bottom:16px; font-size:0.88rem;"><strong>Statistical Notice:</strong> {stat_note}</div>' if stat_note else ""
     ds_cov = summary.get('datasets_covered', 0)
     ds_tot = summary['total_samples']
     ds_cov_pct = summary.get('datasets_covered_pct', 0.0)
@@ -1360,14 +1474,17 @@ def generate_html_summary_report(output_path, summary, params, df_es, df_mat, df
 
   <div class="params-box">
     <strong>Execution Parameters:</strong>
-    Min Sequence Length = <code>{params['min_es_length']}</code> &bull;
-    Max Sequence Length = <code>{params['max_es_length']}</code> &bull;
-    Tail Detection = <code>Geometric Elbow ({min_tp}%&ndash;{max_tp}%)</code> &bull;
+    Parameter Mode = <code>{mode_label}</code> &bull;
+    Sequence Length = <code>{params['min_es_length']}&ndash;{params['max_es_length']}</code> &bull;
     Min Dataset Recurrence &ge; <code>{params['min_g_recurrence']}</code> &bull;
+    max P<sub>ds</sub>(L<sub>min</sub>) = <code>{p_ds_str}</code> &bull;
+    Bonferroni &alpha;/M = <code>{bonf_str}</code> &bull;
+    Tail Detection = <code>Geometric Elbow ({min_tp}%&ndash;{max_tp}%)</code> &bull;
     Representative Rule = <code>Best-Fit to ES (1:1 per Dataset)</code> &bull;
     Mining Mode = <code>{summary.get('mining_mode', 'Standard')}</code> &bull;
     Runtime = <code>{summary['duration_sec']}s</code>
   </div>
+  {stat_note_html}
 
   <h2>1. Executive Summary Metrics (Representative G-Vectors Only)</h2>
   <div class="kpi-grid">
@@ -1418,6 +1535,8 @@ def run_user_pipeline(
     mining_mode='Auto',
     min_tail_pct=0.5,
     max_tail_pct=20.0,
+    param_mode='Auto',
+    alpha=0.05,
     output_dir='output',
     progress_callback=None
 ):
@@ -1426,8 +1545,13 @@ def run_user_pipeline(
     1. Optimal_ES_Result.xlsx (5 focused sheets: Summary, Optimal_ES_SetCover, ES_Conflict_Free_Matrix, Per_Dataset_Coverage_and_R2, Per_G_Coverage_Detail)
     2. Analysis_Summary_Report.html (Visual HTML summary report)
     3. Anchor_Strategies_Comparison.xlsx (Overview benchmark sheet)
-    4. ES_Combinations.csv (Recurring candidate signatures in >= min_g_recurrence distinct datasets)
+    4. ES_Combinations.csv (Recurring candidate signatures in >= eff_min_recurrence distinct datasets)
     Plus Deliverables_Bundle.zip.
+
+    Parameter Modes:
+    - param_mode='Auto' (default): Derives L_min (compute_min_es_length), L_max = max_tail, and
+      Bonferroni-corrected r_min (compute_min_recurrence) automatically from the dataset at significance level `alpha`.
+    - param_mode='Manual': Honors user-specified min_es_length, max_es_length, and min_g_recurrence.
     """
     def log(msg, pct=None):
         if progress_callback:
@@ -1436,6 +1560,8 @@ def run_user_pipeline(
 
     t0 = time.time()
     os.makedirs(output_dir, exist_ok=True)
+    param_mode = 'Manual' if str(param_mode).strip().lower() == 'manual' else 'Auto'
+    alpha = max(1e-6, min(0.5, float(alpha)))
     min_es_length = max(2, int(min_es_length))
     max_es_length = max(min_es_length, int(max_es_length))
     min_g_recurrence = max(1, int(min_g_recurrence))
@@ -1457,14 +1583,46 @@ def run_user_pipeline(
     total_g = len(g_data)
     total_rois = len(roi_info)
     total_available_var = sum(g['weight'] for g in g_data)
-    eff_min_recurrence = 1 if total_rois == 1 else min_g_recurrence
 
     # Compute feature sharing statistics across datasets
     ds_sets = [set(info.get('proteins', [])) or set().union(*(g['prots'] for g in g_data if g['roi'] == r_id)) for r_id, info in roi_info.items()]
     all_features = set().union(*ds_sets) if ds_sets else set()
     shared_all_features = set.intersection(*ds_sets) if ds_sets else set()
+    n_proteins = len(all_features)
 
-    log(f"Loaded {total_g:,} G-vectors across {total_rois} dataset(s) ({len(all_features):,} unique features).", 0.15)
+    # Build tail sizes per dataset (G0 already excluded during ingestion)
+    tail_sizes_per_ds = defaultdict(list)
+    for g in g_data:
+        tail_sizes_per_ds[g['roi']].append(g['count'])
+    max_tail_len = max((g['count'] for g in g_data), default=2)
+
+    stat_note = ""
+    if param_mode == 'Auto':
+        stat_l_min, stat_p_ds = compute_min_es_length(tail_sizes_per_ds, n_proteins=n_proteins, alpha=alpha)
+        max_es_length = max(2, int(max_tail_len))
+        if stat_l_min is not None:
+            min_es_length = int(stat_l_min)
+        else:
+            min_es_length = max(2, min(3, max_es_length))
+            stat_p_ds = compute_p_ds_for_length(tail_sizes_per_ds, n_proteins=n_proteins, L=min_es_length)
+            stat_note = (
+                f"No ES length achieved max P_ds <= {alpha} (panel N={n_proteins}, max tail={max_tail_len}); "
+                f"evaluated from L={min_es_length}..{max_es_length}."
+            )
+        max_p_ds_val = round(max(stat_p_ds.values()), 6) if stat_p_ds else None
+        log(
+            f"Loaded {total_g:,} G-vectors across {total_rois} dataset(s) (N={n_proteins:,}). "
+            f"Auto Statistical L_min={min_es_length}, L_max={max_es_length} (max P_ds={max_p_ds_val}, alpha={alpha}).",
+            0.15
+        )
+    else:
+        stat_p_ds = compute_p_ds_for_length(tail_sizes_per_ds, n_proteins=n_proteins, L=min_es_length)
+        max_p_ds_val = round(max(stat_p_ds.values()), 6) if stat_p_ds else None
+        log(
+            f"Loaded {total_g:,} G-vectors across {total_rois} dataset(s) (N={n_proteins:,}). "
+            f"Manual mode: L={min_es_length}..{max_es_length}, r>={min_g_recurrence}.",
+            0.15
+        )
 
     # Scalable Candidate ES Mining with User Control
     log(f"Mining canonical Exact Sign Signatures (lengths {min_es_length} to {max_es_length}, mode={mining_mode})...", 0.25)
@@ -1473,12 +1631,42 @@ def run_user_pipeline(
         min_es_length=min_es_length,
         max_es_length=max_es_length,
         min_overlap=min_overlap,
-        min_g_recurrence=eff_min_recurrence,
+        min_g_recurrence=1,
         mining_mode=mining_mode
     )
 
     total_mined = len(seen_combos)
-    log(f"Mined {total_mined:,} candidate signatures via {resolved_mining_mode}.", 0.40)
+    bonferroni_threshold = alpha / max(1, total_mined)
+
+    if param_mode == 'Auto':
+        stat_r_min, stat_p_tail = compute_min_recurrence(stat_p_ds, n_candidates=max(1, total_mined), alpha=alpha)
+        if total_rois == 1:
+            eff_min_recurrence = 1
+            p_val_at_r_min = stat_p_tail.get(1)
+        elif stat_r_min is not None:
+            eff_min_recurrence = max(2, int(stat_r_min))
+            p_val_at_r_min = stat_p_tail.get(eff_min_recurrence)
+        else:
+            # Even appearing in ALL datasets is not Bonferroni-significant at alpha
+            eff_min_recurrence = total_rois + 1
+            p_val_at_r_min = stat_p_tail.get(total_rois)
+            extra_msg = (
+                f"Even recurrence across all {total_rois} dataset(s) did not pass Bonferroni significance "
+                f"(P(X>={total_rois})={p_val_at_r_min:.2e} > alpha/M={bonferroni_threshold:.2e}). "
+                f"Switch to Manual mode or increase alpha to inspect exploratory patterns."
+            )
+            stat_note = (stat_note + " " + extra_msg).strip()
+        log(
+            f"Mined {total_mined:,} candidate signatures via {resolved_mining_mode}. "
+            f"Auto Statistical r_min={eff_min_recurrence if eff_min_recurrence <= total_rois else 'None (unachievable)'} "
+            f"(Bonferroni alpha/M={bonferroni_threshold:.2e}).",
+            0.40
+        )
+    else:
+        eff_min_recurrence = 1 if total_rois == 1 else min_g_recurrence
+        _, stat_p_tail = compute_min_recurrence(stat_p_ds, n_candidates=max(1, total_mined), alpha=alpha)
+        p_val_at_r_min = stat_p_tail.get(eff_min_recurrence)
+        log(f"Mined {total_mined:,} candidate signatures via {resolved_mining_mode} (Manual r_min={eff_min_recurrence}).", 0.40)
 
     # Map gkey -> g_idx for O(1) exact hit construction
     gkey_to_idx = {g['gkey']: g['g_idx'] for g in g_data}
@@ -1829,12 +2017,17 @@ def run_user_pipeline(
     ws_sum.append(['Automatic Geometric Elbow Tails, Strict 1-to-1 Best-Fit Allocation & Representative-Only Metrics'])
     ws_sum.append([])
     ws_sum.append(['Metric', 'Value'])
+    ws_sum.append(['Parameter Selection Mode', f"Auto (Statistical, alpha={alpha})" if param_mode == 'Auto' else 'Manual (Custom Range)'])
     ws_sum.append(['Optimization Strategy Applied', target_strat['Anchor_Strategy']])
     ws_sum.append(['Mining Mode', resolved_mining_mode])
     ws_sum.append(['Tail Detection Algorithm', f"Automatic Geometric Elbow ({min_tail_pct}%–{max_tail_pct}%)"])
     ws_sum.append(['Representative Selection Rule', 'Best-Fit to ES during algorithm (Overlap -> Energy -> Magnitude), 1:1 per dataset'])
-    ws_sum.append(['Min / Max Sequence Length', f"{min_es_length} – {max_es_length}"])
-    ws_sum.append(['Min Distinct Dataset Recurrence', eff_min_recurrence])
+    ws_sum.append(['Min / Max Sequence Length (L_min – L_max)', f"{min_es_length} – {max_es_length}"])
+    ws_sum.append(['Max Chance Match Per Dataset P_ds(L_min)', f"{max_p_ds_val:.6f}" if max_p_ds_val is not None else 'N/A'])
+    ws_sum.append(['Candidate Signatures Tested (M)', total_mined])
+    ws_sum.append(['Bonferroni Threshold (alpha / M)', f"{bonferroni_threshold:.3e}"])
+    ws_sum.append(['Min Distinct Dataset Recurrence (r_min)', eff_min_recurrence if eff_min_recurrence <= total_rois else f"None (> {total_rois})"])
+    ws_sum.append(['Chance Recurrence Tail P(X >= r_min)', f"{p_val_at_r_min:.3e}" if p_val_at_r_min is not None else 'N/A'])
     ws_sum.append(['Total Datasets Analyzed', total_rois])
     ws_sum.append(['Datasets Covered (>= 1 ES)', f"{target_strat['Datasets_Covered']} / {total_rois} ({target_strat['Datasets_Covered_%']}%)"])
     ws_sum.append(['Total G-Vectors Across Datasets', total_g])
@@ -2031,6 +2224,16 @@ def run_user_pipeline(
         'total_g': total_g,
         'total_unique_features': len(all_features),
         'shared_all_datasets': len(shared_all_features),
+        'param_mode': param_mode,
+        'alpha': alpha,
+        'min_es_length': min_es_length,
+        'max_es_length': max_es_length,
+        'min_g_recurrence': eff_min_recurrence if eff_min_recurrence <= total_rois else None,
+        'max_p_ds': max_p_ds_val,
+        'n_candidates_tested': total_mined,
+        'bonferroni_threshold': bonferroni_threshold,
+        'p_val_at_r_min': p_val_at_r_min,
+        'stat_note': stat_note,
         'mining_mode': resolved_mining_mode,
         'min_tail_pct': min_tail_pct,
         'max_tail_pct': max_tail_pct,
@@ -2054,12 +2257,14 @@ def run_user_pipeline(
         output_path=html_report_path,
         summary=summary,
         params={
+            'param_mode': param_mode,
+            'alpha': alpha,
             'min_es_length': min_es_length,
             'max_es_length': max_es_length,
             'threshold': threshold,
             'min_tail_pct': min_tail_pct,
             'max_tail_pct': max_tail_pct,
-            'min_g_recurrence': eff_min_recurrence
+            'min_g_recurrence': eff_min_recurrence if eff_min_recurrence <= total_rois else f"None (>{total_rois})"
         },
         df_es=df_es,
         df_mat=df_mat,

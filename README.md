@@ -13,7 +13,9 @@ pinned: false
 
 A general computational framework and interactive Web GUI for analyzing any collection of datasets decomposed via **Surprisal Analysis (SA)** that share common proteins or genes (proteomics, transcriptomics/RNA-seq, single-cell or bulk cohorts).
 
-The platform extracts active process tails automatically via the lab's **Geometric Elbow algorithm** (`find_tails_geometric` / `tail_proteins`, default `0.5%–20.0%` per side), discovers a **minimal, conflict-free set of Exact Sign Signatures (ES)** under **strict 100% Full-ES Containment** ($P_{\text{ES}} \subseteq P_G$, zero partial overlaps, zero sign contradictions), **strict 1-to-1 per-sample orthogonality** (at most one $G$-vector per `(Dataset, ES)` pair and at most one `ES` per $G$-vector), and **Best-Fit Representative Selection during the algorithm** (`compute_es_g_fit`: overlap ratio $\rightarrow$ tail energy alignment $\rightarrow$ loading magnitude), stopping cleanly once no remaining ES recurs in $\ge 2$ distinct samples, and computes Coverage, Variance, and $R^2$ strictly over the identified representative $G$-vectors.
+The platform extracts active process tails automatically via the lab's **Geometric Elbow algorithm** (`find_tails_geometric` / `tail_proteins`, default `0.5%–20.0%` per side), **statistically derives the minimal ES length ($L_{\min}$), upper bound ($L_{\max} = \max\text{ tail}$), and Bonferroni-corrected minimal dataset recurrence ($r_{\min}$) directly from the data** (`compute_min_es_length` & `compute_min_recurrence`, with an optional Manual override), discovers a **minimal, conflict-free set of Exact Sign Signatures (ES)** under **strict 100% Full-ES Containment** ($P_{\text{ES}} \subseteq P_G$, zero partial overlaps, zero sign contradictions), **strict 1-to-1 per-sample orthogonality** (at most one $G$-vector per `(Dataset, ES)` pair and at most one `ES` per $G$-vector), and **Best-Fit Representative Selection during the algorithm** (`compute_es_g_fit`: overlap ratio $\rightarrow$ tail energy alignment $\rightarrow$ loading magnitude), and computes Coverage, Variance, and $R^2$ strictly over the identified representative $G$-vectors.
+
+🌐 **Live Web App (Hugging Face Spaces):** [https://huggingface.co/spaces/Norti/sa-minimal-es-platform](https://huggingface.co/spaces/Norti/sa-minimal-es-platform)
 
 ---
 
@@ -49,7 +51,7 @@ Open your browser at `http://127.0.0.1:7860`.
    Immediately upon file upload, the platform reports:
    - Total datasets, $G$-vectors, and unique genes/proteins detected.
    - Number of genes/proteins shared across **all** datasets and across $\ge 2$ datasets, plus $G$-tail size distribution (Min / Median / Max).
-   - Estimated execution time.
+   - **Auto Statistical Parameter Preview:** statistically derived $L_{\min}$–$L_{\max}$, worst-case chance match $\max P_{\text{ds}}$, and estimated Bonferroni $r_{\min}$ at the selected $\alpha$ (default `0.05`), plus estimated execution time.
 4. **Hover Information Tooltips (`ⓘ`):**
    Every execution parameter, summary metric card, and deliverable file includes an `ⓘ` icon with a hover explanation popup.
 5. **Adaptive Candidate ES Mining Engine & Exact Dirty-Set Heap Solver:**

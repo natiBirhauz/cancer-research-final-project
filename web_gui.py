@@ -357,7 +357,8 @@ def get_step1_guide_html(lang='en'):
                 פלטפורמה זו מנתחת אוסף דאטה-סטים שעברו פירוק <strong>Surprisal Analysis (SA)</strong> ומכילים סמנים משותפים.
                 בכל דגימה, וקטורי ה-<strong>G (G1, G2, ..., Gk)</strong> הם תהליכים ביולוגיים בלתי תלויים ואורתוגונליים זה לזה.
                 האלגוריתם מאתר אוטומטית את חלבוני הזנב בכל וקטור באמצעות <strong>זיהוי מרפק גיאומטרי (Geometric Elbow)</strong>,
-                מוצא <strong>סט מינימלי של חתימות כיווניות מדויקות (Exact Sign Signatures - ES)</strong> שחוזרות ב-2 דגימות ומעלה בהתאמה חד-חד-ערכית (1-ל-1) לפי <strong>טיב ההתאמה הטוב ביותר (Best-Fit)</strong>, ומחשב את הכיסוי, השונות ודיוק השחזור (<strong>R²</strong>) אך ורק על הווקטורים המייצגים שזוהו.
+                גוזר באופן סטטיסטי מהדאטה עצמו את אורך החתימה המינימלי (<strong>L<sub>min</sub></strong>), האורך המקסימלי (<strong>L<sub>max</sub> = max tail</strong>) וסף החזרתיות המינימלי המתוקן לריבוי השוואות (<strong>r<sub>min</sub></strong>, בונפרוני) — עם אפשרות לעקיפה ידנית —
+                ומוצא <strong>סט מינימלי של חתימות כיווניות מדויקות (ES)</strong> בהתאמה חד-חד-ערכית (1-ל-1) לפי <strong>טיב ההתאמה הטוב ביותר (Best-Fit)</strong>, תוך חישוב הכיסוי, השונות וה-<strong>R²</strong> אך ורק על הווקטורים המייצגים שזוהו.
             </p>
 
             {svg_illust}
@@ -407,10 +408,10 @@ def get_step1_guide_html(lang='en'):
 
                     <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                         <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#059669;">
-                            5. בחירת נציג לפי טיב ההתאמה (Best-Fit) וכיסוי חמדן עם עצירה ב-r &lt; 2
+                            5. קביעה סטטיסטית של L<sub>min</sub> ו-r<sub>min</sub>, בחירת נציג Best-Fit וכיסוי חמדן
                         </h4>
                         <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                            במהלך האלגוריתם עצמו, כאשר ES מתאים ליותר מווקטור G פנוי אחד באותה דגימה, הנציג נבחר לפי <strong>טיב ההתאמה הגבוה ביותר</strong> (יחס חפיפה <code>|P_e|/|P_g|</code>, יחס אנרגיית הזנב ועוצמת הטעינה). בכל איטרציה נבחר ה-ES הממקסם <code>Score(ES) = [&Sigma; w(g)] &times; &radic;|New_Datasets|</code>. האלגוריתם עוצר ברגע שאין עוד ES החוזר בלפחות 2 דגימות שונות (אין כפיית כיסוי 100%).
+                            במצב <strong>Auto (ברירת מחדל)</strong>, האלגוריתם קובע אוטומטית את <code>L<sub>min</sub></code> כאורך הקצר ביותר שבו הסתברות התאמה מקרית לדגימה נמוכה מ-<code>&alpha;</code> (<code>max P<sub>ds</sub> &le; &alpha;</code>), קובע <code>L<sub>max</sub> = max_tail</code>, ומחשב באמצעות תכנות דינמי פואסון-בינומי ותיקון בונפרוני (<code>&alpha;/M</code>) את סף החזרתיות <code>r<sub>min</sub></code>. ניתן גם לבחור מצב <strong>Manual</strong> ולהזין טווח מותאם אישית. במהלך האלגוריתם, נציג לכל דגימה נבחר לפי <strong>טיב ההתאמה הגבוה ביותר</strong> (יחס חפיפה <code>|P_e|/|P_g|</code>, יחס אנרגיית הזנב ועוצמת הטעינה), והפתרון עוצר כאשר אין עוד ES החוזר בלפחות <code>r<sub>min</sub></code> דגימות.
                         </p>
                     </div>
 
@@ -455,7 +456,8 @@ def get_step1_guide_html(lang='en'):
             This platform analyzes collections of datasets decomposed via <strong>Surprisal Analysis (SA)</strong> that share common markers.
             Within each sample, <strong>G-vectors (G1, G2, ..., Gk)</strong> are mutually orthogonal biological processes.
             The algorithm automatically detects tail features per vector using the lab's <strong>Geometric Elbow algorithm</strong>,
-            discovers a <strong>minimal set of recurring Exact Sign Signatures (ES)</strong> under strict 1-to-1 per-sample matching with <strong>Best-Fit representative selection</strong>, and reports Coverage, Variance, and <strong>R²</strong> strictly on the identified representative G-vectors.
+            statistically derives the minimal ES length (<strong>L<sub>min</sub></strong>), upper bound (<strong>L<sub>max</sub> = max tail</strong>), and Bonferroni-corrected minimal recurrence (<strong>r<sub>min</sub></strong>) directly from the data (with an optional Manual override),
+            discovers a <strong>minimal set of Exact Sign Signatures (ES)</strong> under strict 1-to-1 per-sample matching with <strong>Best-Fit representative selection</strong>, and reports Coverage, Variance, and <strong>R²</strong> strictly on the identified representative G-vectors.
         </p>
 
         {svg_illust}
@@ -505,10 +507,10 @@ def get_step1_guide_html(lang='en'):
 
                 <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                     <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#059669;">
-                        5. Best-Fit Representative Selection &amp; Greedy Set Cover (Stop at r &lt; 2)
+                        5. Statistical L<sub>min</sub> &amp; r<sub>min</sub> Derivation, Best-Fit Selection &amp; Greedy Set Cover
                     </h4>
                     <p style="margin:0; font-size:0.88rem; line-height:1.6; color:#334155;">
-                        During the algorithm itself, if an ES matches multiple uncovered G-vectors in the same sample, the representative is selected by <strong>highest Best-Fit</strong> to the ES (overlap ratio <code>|P_e|/|P_g|</code>, tail energy alignment, and loading magnitude). Each greedy iteration picks the ES maximizing <code>Score(ES) = [&Sigma; w(g)] &times; &radic;|New_Datasets|</code> and terminates cleanly once no remaining ES recurs in at least 2 distinct samples (no forced 100% fill).
+                        In <strong>Auto mode (default)</strong>, the algorithm automatically determines <code>L<sub>min</sub></code> as the shortest length with worst-case chance match per dataset <code>max P<sub>ds</sub> &le; &alpha;</code>, sets <code>L<sub>max</sub> = max_tail</code>, and computes the exact Poisson-Binomial + Bonferroni (<code>&alpha;/M</code>) recurrence threshold <code>r<sub>min</sub></code>. Users can also switch to <strong>Manual mode</strong> to set custom bounds. During solving, each sample's representative is chosen by <strong>highest Best-Fit</strong> (overlap ratio <code>|P_e|/|P_g|</code>, tail energy alignment, and loading magnitude), stopping cleanly once no remaining ES recurs in at least <code>r<sub>min</sub></code> distinct samples.
                     </p>
                 </div>
 
@@ -548,20 +550,22 @@ def get_step1_guide_html(lang='en'):
 def get_param_headers_html(lang='en'):
     """Returns HTML labels with ⓘ hover tooltips for the Execution Parameters."""
     if lang == 'he':
-        p1 = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מינימלי (Min Sequence Length) {info_icon("מספר החלבונים או הגנים המינימלי שייכלל בכל חתימת ES. לפאנלים קטנים מקובל 3, ולדאטה-סטים גדולים (כגון 20,000 גנים) ניתן להגדיר 100, 500 או 1,000+.")}</div>'
-        p2 = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מקסימלי (Max Sequence Length) {info_icon("מספר החלבונים או הגנים המקסימלי בחתימת ES בודדת. האלגוריתם יחפש חתימות בטווח שבין המינימום למקסימום.")}</div>'
+        p0 = f'<div class="param-header rtl-box" style="direction:rtl;">רמת מובהקות סטטיסטית (&alpha;) {info_icon("רמת המובהקות הסטטיסטית המשמשת במצב Auto לגזירה אוטומטית של אורך ES מינימלי (max P_ds <= alpha) וסף החזרתיות המינימלי עם תיקון בונפרוני (alpha / M). ברירת מחדל: 0.05.")}</div>'
+        p1 = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מינימלי (Min Sequence Length) {info_icon("מספר החלבונים או הגנים המינימלי שייכלל בכל חתימת ES (במצב Manual).")}</div>'
+        p2 = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מקסימלי (Max Sequence Length) {info_icon("מספר החלבונים או הגנים המקסימלי בחתימת ES בודדת (במצב Manual). במצב Auto נקבע אוטומטית לגודל הזנב המקסימלי.")}</div>'
         p3 = f'<div class="param-header rtl-box" style="direction:rtl;">אחוז זנב מינימלי (Min Tail %) {info_icon("חסם תחתון (באחוזים) לגודל כל זנב באלגוריתם המרפק הגיאומטרי האוטומטי (find_tails_geometric). ברירת מחדל של המעבדה: 0.5%.")}</div>'
         p4 = f'<div class="param-header rtl-box" style="direction:rtl;">אחוז זנב מקסימלי (Max Tail %) {info_icon("חסם עליון (באחוזים) לגודל כל זנב באלגוריתם המרפק הגיאומטרי האוטומטי (find_tails_geometric). ברירת מחדל של המעבדה: 20.0%.")}</div>'
-        p5 = f'<div class="param-header rtl-box" style="direction:rtl;">חזרתיות מינימלית בין דגימות (Min Dataset Recurrence) {info_icon("מספר הדגימות השונות המינימלי שבהן חתימת ES חייבת להופיע (בהכלה מלאה ולכל היותר פעם אחת בכל דגימה). האלגוריתם עוצר כשאין עוד ES שחוזר בלפחות מספר דגימות זה (ברירת מחדל: 2).")}</div>'
+        p5 = f'<div class="param-header rtl-box" style="direction:rtl;">חזרתיות מינימלית בין דגימות (Min Dataset Recurrence) {info_icon("מספר הדגימות השונות המינימלי שבהן חתימת ES חייבת להופיע (במצב Manual). במצב Auto נקבע סטטיסטית באמצעות תכנות דינמי פואסון-בינומי ותיקון בונפרוני.")}</div>'
         p6 = f'<div class="param-header rtl-box" style="direction:rtl;">אסטרטגיית כריית חתימות (Candidate Mining Strategy) {info_icon("בחירת שיטת כריית החתימות: Auto (מחשב דינמית את עומס הצירופים sum C(|G|, k); עד 3,500,000 צירופים מריץ מנייה מלאה, ומעבר לכך כריית חיתוכים מהירה), Force Exact Combinatorial (כפיית מנייה קומבינטורית מלאה), או Force Fast Intersection (כפיית כריית חיתוכים זוגיים מהירה עקבית-סימן).")}</div>'
     else:
-        p1 = f'<div class="param-header">Min Sequence Length {info_icon("Minimum number of genes/proteins required in an Exact Sign Signature (ES). Use 3–5 for targeted panels, or 100–1000+ for high-dimensional omics datasets.")}</div>'
-        p2 = f'<div class="param-header">Max Sequence Length {info_icon("Maximum number of genes/proteins allowed in a single candidate ES signature. The engine mines recurring signatures between Min and Max length.")}</div>'
+        p0 = f'<div class="param-header">Statistical Significance Level (&alpha;) {info_icon("Significance level used in Auto mode to statistically derive L_min (max P_ds <= alpha), L_max = max_tail, and Bonferroni-corrected r_min (P(X >= r) <= alpha / M). Default: 0.05.")}</div>'
+        p1 = f'<div class="param-header">Min Sequence Length {info_icon("Minimum number of genes/proteins required in an Exact Sign Signature (Manual mode).")}</div>'
+        p2 = f'<div class="param-header">Max Sequence Length {info_icon("Maximum number of genes/proteins allowed in a single candidate ES signature (Manual mode). In Auto mode, set automatically to max_tail.")}</div>'
         p3 = f'<div class="param-header">Min Tail % (Geometric Elbow) {info_icon("Lower bound (%) per side for the automatic Geometric Elbow tail detector (find_tails_geometric). Lab default: 0.5%.")}</div>'
         p4 = f'<div class="param-header">Max Tail % (Geometric Elbow) {info_icon("Upper bound (%) per side for the automatic Geometric Elbow tail detector (find_tails_geometric). Lab default: 20.0%.")}</div>'
-        p5 = f'<div class="param-header">Min Dataset Recurrence {info_icon("Minimum number of distinct datasets an ES must match (100% full containment, at most 1 G-vector per sample). Solver stops cleanly once no ES meets this threshold (default >= 2).")}</div>'
+        p5 = f'<div class="param-header">Min Dataset Recurrence {info_icon("Minimum number of distinct datasets an ES must match (Manual mode). In Auto mode, derived via exact Poisson-Binomial DP + Bonferroni correction.")}</div>'
         p6 = f'<div class="param-header">Candidate Mining Strategy {info_icon("Mining algorithm control: Auto (computes exact combinatorial load sum C(|G|, k); performs exact enumeration up to 3,500,000 subsets, otherwise engages fast intersection mining), Force Exact Combinatorial, or Force Fast Intersection.")}</div>'
-    return p1, p2, p3, p4, p5, p6
+    return p0, p1, p2, p3, p4, p5, p6
 
 
 def get_deliverables_info_html(lang='en'):
@@ -611,13 +615,13 @@ def get_deliverables_info_html(lang='en'):
     """
 
 
-def run_precheck_job(uploaded_files, min_tail_pct=0.5, max_tail_pct=20.0, lang='en'):
+def run_precheck_job(uploaded_files, min_tail_pct=0.5, max_tail_pct=20.0, alpha=0.05, lang='en'):
     """
     Runs immediately after file upload (before running the main greedy algorithm)
     to show:
     1. Number of datasets, G-vectors, and unique genes/proteins detected.
     2. Number of genes/proteins shared across all datasets (and across 2+ datasets).
-    3. Estimated runtime and geometric elbow tail size distribution.
+    3. Statistically derived Auto parameters (L_min, L_max, max P_ds, est. r_min) & estimated runtime.
     """
     if not uploaded_files:
         if lang == 'he':
@@ -630,13 +634,17 @@ def run_precheck_job(uploaded_files, min_tail_pct=0.5, max_tail_pct=20.0, lang='
         info = inspect_user_data(
             file_paths=file_list,
             min_tail_pct=float(min_tail_pct),
-            max_tail_pct=float(max_tail_pct)
+            max_tail_pct=float(max_tail_pct),
+            alpha=float(alpha)
         )
+        auto_l_min_str = str(info['auto_l_min']) if info.get('auto_l_min') is not None else f"{info['suggested_min_len']}*"
+        auto_r_min_str = f"&ge;{info['auto_r_min_est']}" if info.get('auto_r_min_est') is not None else "N/A"
+        auto_p_str = f"{info['auto_max_p_ds']:.4f}" if info.get('auto_max_p_ds') is not None else "N/A"
         if lang == 'he':
             return f"""
             <div class="rtl-box" style="direction:rtl; text-align:right; background:#F0FDF4; border:2px solid #16A34A; border-radius:10px; padding:16px; margin:10px 0;">
                 <div style="font-weight:800; font-size:1.08rem; color:#14532D; margin-bottom:10px;">
-                    ✅ בדיקה מקדימה הושלמה בהצלחה (Pre-Flight Dataset Check &ndash; זנבות מרפק גיאומטרי {min_tail_pct}%&ndash;{max_tail_pct}%)
+                    ✅ בדיקה מקדימה הושלמה בהצלחה (Pre-Flight Check &ndash; זנבות מרפק גיאומטרי {min_tail_pct}%&ndash;{max_tail_pct}%, &alpha;={alpha})
                 </div>
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(185px, 1fr)); gap:12px;">
                     <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
@@ -652,8 +660,12 @@ def run_precheck_job(uploaded_files, min_tail_pct=0.5, max_tail_pct=20.0, lang='
                         <div style="font-size:1.25rem; font-weight:800; color:#0369A1; margin-top:4px;">{info['shared_all_datasets']:,} בכל הדאטה-סטים ({info['shared_2plus_datasets']:,} ב-2+)</div>
                     </div>
                     <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
-                        <div style="font-size:0.78rem; color:#475569; font-weight:bold;">גודל זנב וקטור G (מינ' / חציון / מקס') {info_icon("מספר החלבונים/גנים הפעילים בכל וקטור G לאחר זיהוי המרפק הגיאומטרי. מסייע בבחירת טווח אורכי החתימות.")}</div>
+                        <div style="font-size:0.78rem; color:#475569; font-weight:bold;">גודל זנב וקטור G (מינ' / חציון / מקס') {info_icon("מספר החלבונים/גנים הפעילים בכל וקטור G לאחר זיהוי המרפק הגיאומטרי.")}</div>
                         <div style="font-size:1.2rem; font-weight:800; color:#0F172A; margin-top:4px;">{info['min_tail_len']} / {info['median_tail_len']} / {info['max_tail_len']}</div>
+                    </div>
+                    <div style="background:#FFFFFF; border:1px solid #93C5FD; border-radius:8px; padding:10px;">
+                        <div style="font-size:0.78rem; color:#1E40AF; font-weight:bold;">פרמטרים סטטיסטיים (Auto) {info_icon("ערכי L_min, L_max ו-r_min משוער שנגזרו אוטומטית מהדאטה ברמת מובהקות alpha. r_min הסופי מחושב בדיוק לאחר כריית המועמדים M.")}</div>
+                        <div style="font-size:1.15rem; font-weight:800; color:#1D4ED8; margin-top:4px;">L={auto_l_min_str}&ndash;{info['auto_l_max']} | r{auto_r_min_str} (P<sub>ds</sub>={auto_p_str})</div>
                     </div>
                     <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
                         <div style="font-size:0.78rem; color:#475569; font-weight:bold;">3. הערכת זמן ריצה צפוי {info_icon("הערכת זמן הריצה של אלגוריתם הכרייה וה-Greedy Set Cover על בסיס כמות הדאטה-סטים ווקטורי ה-G.")}</div>
@@ -665,7 +677,7 @@ def run_precheck_job(uploaded_files, min_tail_pct=0.5, max_tail_pct=20.0, lang='
         return f"""
         <div style="background:#F0FDF4; border:2px solid #16A34A; border-radius:10px; padding:16px; margin:10px 0;">
             <div style="font-weight:800; font-size:1.08rem; color:#14532D; margin-bottom:10px;">
-                ✅ Pre-Flight Dataset Inspection Complete (Geometric Elbow Tails: {min_tail_pct}%&ndash;{max_tail_pct}%)
+                ✅ Pre-Flight Dataset Inspection Complete (Geometric Elbow Tails: {min_tail_pct}%&ndash;{max_tail_pct}%, &alpha;={alpha})
             </div>
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(185px, 1fr)); gap:12px;">
                 <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
@@ -681,8 +693,12 @@ def run_precheck_job(uploaded_files, min_tail_pct=0.5, max_tail_pct=20.0, lang='
                     <div style="font-size:1.25rem; font-weight:800; color:#0369A1; margin-top:4px;">{info['shared_all_datasets']:,} in All ({info['shared_2plus_datasets']:,} in 2+)</div>
                 </div>
                 <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
-                    <div style="font-size:0.78rem; color:#475569; font-weight:bold;">G-Tail Size (Min / Median / Max) {info_icon("Distribution of active genes/proteins per G-vector after automatic Geometric Elbow detection. Useful for choosing Min & Max Sequence Length.")}</div>
+                    <div style="font-size:0.78rem; color:#475569; font-weight:bold;">G-Tail Size (Min / Median / Max) {info_icon("Distribution of active genes/proteins per G-vector after automatic Geometric Elbow detection.")}</div>
                     <div style="font-size:1.2rem; font-weight:800; color:#0F172A; margin-top:4px;">{info['min_tail_len']} / {info['median_tail_len']} / {info['max_tail_len']}</div>
+                </div>
+                <div style="background:#FFFFFF; border:1px solid #93C5FD; border-radius:8px; padding:10px;">
+                    <div style="font-size:0.78rem; color:#1E40AF; font-weight:bold;">Auto Statistical Preview {info_icon("Data-driven L_min, L_max (= max tail), and estimated Bonferroni r_min at the selected alpha. Exact r_min is finalized after mining M candidates.")}</div>
+                    <div style="font-size:1.15rem; font-weight:800; color:#1D4ED8; margin-top:4px;">L={auto_l_min_str}&ndash;{info['auto_l_max']} | r{auto_r_min_str} (P<sub>ds</sub>={auto_p_str})</div>
                 </div>
                 <div style="background:#FFFFFF; border:1px solid #BBF7D0; border-radius:8px; padding:10px;">
                     <div style="font-size:0.78rem; color:#475569; font-weight:bold;">3. Estimated Runtime {info_icon("Estimated wall-clock time to complete candidate ES mining, greedy Set Cover optimization, and R² evaluation.")}</div>
@@ -707,6 +723,19 @@ def format_summary_cards_html(summary, min_len, max_len, min_tail_pct=0.5, max_t
     ds_cov = summary.get('datasets_covered', 0)
     ds_tot = summary['total_samples']
     ds_cov_pct = summary.get('datasets_covered_pct', 0.0)
+    eff_min_l = summary.get('min_es_length', int(min_len))
+    eff_max_l = summary.get('max_es_length', int(max_len))
+    eff_r_min = summary.get('min_g_recurrence')
+    r_min_str = f"&ge;{eff_r_min}" if eff_r_min is not None else "None"
+    pmode = summary.get('param_mode', 'Auto')
+    alpha_val = summary.get('alpha', 0.05)
+    max_p_ds = summary.get('max_p_ds')
+    p_ds_str = f"{max_p_ds:.5f}" if max_p_ds is not None else "N/A"
+    stat_note = summary.get('stat_note', '')
+    stat_banner_he = f'<div style="background:#FEF3C7; border:1px solid #F59E0B; color:#92400E; padding:9px 12px; border-radius:6px; margin-bottom:12px; font-size:0.86rem;"><strong>הערה סטטיסטית:</strong> {html.escape(stat_note)}</div>' if stat_note else ""
+    stat_banner_en = f'<div style="background:#FEF3C7; border:1px solid #F59E0B; color:#92400E; padding:9px 12px; border-radius:6px; margin-bottom:12px; font-size:0.86rem;"><strong>Statistical Notice:</strong> {html.escape(stat_note)}</div>' if stat_note else ""
+    mode_tag_he = f"Auto סטטיסטי (&alpha;={alpha_val})" if pmode == 'Auto' else "Manual (ידני)"
+    mode_tag_en = f"Auto Statistical (&alpha;={alpha_val})" if pmode == 'Auto' else "Manual"
 
     if lang == 'he':
         return f"""
@@ -716,12 +745,13 @@ def format_summary_cards_html(summary, min_len, max_len, min_tail_pct=0.5, max_t
                     האנליזה הושלמה בהצלחה ({summary['duration_sec']} שניות)
                 </h3>
                 <p style="margin:4px 0 0 0; color:#334155; font-size:0.88rem;">
-                    מצב כרייה: <strong>{summary.get('mining_mode', 'Standard')}</strong> | טווח אורך חתימה: <strong>{int(min_len)}&ndash;{int(max_len)}</strong> | זנבות מרפק גיאומטרי: <strong>{min_tail_pct}%&ndash;{max_tail_pct}%</strong> | בחירת נציג: <strong>Best-Fit (1:1)</strong>
+                    מצב פרמטרים: <strong>{mode_tag_he}</strong> | טווח אורך ES: <strong>{eff_min_l}&ndash;{eff_max_l}</strong> | סף חזרתיות: <strong>r{r_min_str}</strong> | max P<sub>ds</sub>: <strong>{p_ds_str}</strong> | זנבות מרפק גיאומטרי: <strong>{min_tail_pct}%&ndash;{max_tail_pct}%</strong> | מצב כרייה: <strong>{summary.get('mining_mode', 'Standard')}</strong>
                 </p>
             </div>
+            {stat_banner_he}
             <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(165px, 1fr)); gap:12px;">
                 <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
-                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">דגימות שכוסו (&ge;1 ES) {info_icon("מספר הדגימות שבהן זוהה לפחות וקטור G מייצג אחד המשויך לחתימת ES חוזרת.")}</div>
+                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">דגימות שכוסו (&ge;1 ES) {info_icon("מספר הדגימות שבהן זוהה לפחות וקטור G מייצג אחד המשויך לחתימת ES מובהקת.")}</div>
                     <div style="font-size:1.35rem; font-weight:800; color:#0F172A;">{ds_cov}/{ds_tot} ({ds_cov_pct}%)</div>
                 </div>
                 <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
@@ -729,7 +759,7 @@ def format_summary_cards_html(summary, min_len, max_len, min_tail_pct=0.5, max_t
                     <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{summary['total_g']:,}</div>
                 </div>
                 <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
-                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">חתימות ES מינימליות {info_icon("גודל הסט המינימלי של חתימות סימנים מדויקות (ES) החוזרות ב-2+ דגימות.")}</div>
+                    <div style="font-size:0.76rem; font-weight:bold; color:#475569;">חתימות ES מינימליות {info_icon("גודל הסט המינימלי של חתימות סימנים מדויקות (ES) שעמדו בסף החזרתיות r_min.")}</div>
                     <div style="font-size:1.4rem; font-weight:800; color:#1D4ED8;">{summary['es_count']}</div>
                 </div>
                 <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
@@ -763,9 +793,10 @@ def format_summary_cards_html(summary, min_len, max_len, min_tail_pct=0.5, max_t
                 Execution Complete ({summary['duration_sec']} seconds)
             </h3>
             <p style="margin:4px 0 0 0; color:#334155; font-size:0.88rem;">
-                Mining Engine: <strong>{summary.get('mining_mode', 'Standard')}</strong> | Sequence Length: <strong>{int(min_len)}&ndash;{int(max_len)}</strong> | Geometric Elbow Tails: <strong>{min_tail_pct}%&ndash;{max_tail_pct}%</strong> | Rep Selection: <strong>Best-Fit (1:1)</strong>
+                Parameter Mode: <strong>{mode_tag_en}</strong> | ES Length: <strong>{eff_min_l}&ndash;{eff_max_l}</strong> | Recurrence: <strong>r{r_min_str}</strong> | max P<sub>ds</sub>: <strong>{p_ds_str}</strong> | Geometric Elbow Tails: <strong>{min_tail_pct}%&ndash;{max_tail_pct}%</strong> | Mining: <strong>{summary.get('mining_mode', 'Standard')}</strong>
             </p>
         </div>
+        {stat_banner_en}
         <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(165px, 1fr)); gap:12px;">
             <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
                 <div style="font-size:0.75rem; font-weight:bold; color:#475569;">DATASETS COVERED (&ge;1 ES) {info_icon("Number of samples with at least one representative G-vector assigned to a recurring ES.")}</div>
@@ -776,7 +807,7 @@ def format_summary_cards_html(summary, min_len, max_len, min_tail_pct=0.5, max_t
                 <div style="font-size:1.4rem; font-weight:800; color:#0F172A;">{summary['total_g']:,}</div>
             </div>
             <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
-                <div style="font-size:0.75rem; font-weight:bold; color:#475569;">MINIMAL ES SIGNATURES {info_icon("Number of Exact Sign Signatures (ES) recurring in 2+ distinct datasets selected by the greedy solver.")}</div>
+                <div style="font-size:0.75rem; font-weight:bold; color:#475569;">MINIMAL ES SIGNATURES {info_icon("Number of Exact Sign Signatures (ES) meeting the recurrence threshold r_min selected by the greedy solver.")}</div>
                 <div style="font-size:1.4rem; font-weight:800; color:#1D4ED8;">{summary['es_count']}</div>
             </div>
             <div style="border:1px solid #CBD5E1; padding:10px; border-radius:8px; background:#F8FAFC;">
@@ -807,19 +838,21 @@ def format_summary_cards_html(summary, min_len, max_len, min_tail_pct=0.5, max_t
 @_hf_gpu_decorator
 def execute_pipeline_job(
     uploaded_files,
-    min_len,
-    max_len,
+    min_len=3,
+    max_len=8,
     min_tail_pct=0.5,
     max_tail_pct=20.0,
     min_rec=2,
     mining_strategy_input="Auto (Dynamic Load Balancing)",
     lang='en',
+    param_mode="Auto",
+    alpha=0.05,
     strategy="Hybrid Multi-Objective (Variance x Count)",
     progress=gr.Progress(track_tqdm=False)
 ):
     """
-    Executes the greedy Set Cover pipeline with Geometric Elbow tails & Best-Fit 1:1 matching.
-    Supports user control over candidate mining strategy: Auto, Exact, or Intersection.
+    Executes the greedy Set Cover pipeline with Geometric Elbow tails, Statistical Auto Parameters
+    (or Manual override), and Best-Fit 1:1 matching.
     """
     file_list = []
     if uploaded_files:
@@ -846,6 +879,8 @@ def execute_pipeline_job(
     else:
         resolved_mode = "Auto"
 
+    resolved_param_mode = "Manual" if str(param_mode).strip().lower() == "manual" else "Auto"
+
     def progress_callback(pct, msg):
         if progress:
             progress(pct, desc=msg)
@@ -865,12 +900,19 @@ def execute_pipeline_job(
             mining_mode=resolved_mode,
             min_tail_pct=float(min_tail_pct),
             max_tail_pct=float(max_tail_pct),
+            param_mode=resolved_param_mode,
+            alpha=float(alpha),
             output_dir=output_run_dir,
             progress_callback=progress_callback
         )
 
         summary_html = format_summary_cards_html(
-            summary, min_len, max_len, float(min_tail_pct), float(max_tail_pct), lang=lang
+            summary,
+            summary.get('min_es_length', min_len),
+            summary.get('max_es_length', max_len),
+            float(min_tail_pct),
+            float(max_tail_pct),
+            lang=lang
         )
         bar_svg_html = generate_es_bar_chart_svg(df_es, lang=lang)
         heatmap_html = generate_conflict_free_heatmap_html(df_mat, df_es, lang=lang)
@@ -962,13 +1004,31 @@ def build_app():
             )
 
             # Part 2B: Pre-Flight Dataset Inspection (Auto-triggered on upload)
-            precheck_html = gr.HTML(run_precheck_job(None, 0.5, 20.0, lang="en"))
+            precheck_html = gr.HTML(run_precheck_job(None, 0.5, 20.0, 0.05, lang="en"))
 
-            # Part 2C: Execution Parameters with Hover Tooltips (ⓘ) & Wide Ranges
-            step2_params_title = gr.Markdown("### 2. Execution Parameters (Automatic Geometric Elbow Tails & Best-Fit 1:1 Solver)")
-            p1_init, p2_init, p3_init, p4_init, p5_init, p6_init = get_param_headers_html("en")
+            # Part 2C: Execution Parameters with Auto (Statistical) Default & Manual Override
+            step2_params_title = gr.Markdown("### 2. Execution Parameters (Automatic Statistical L_min / r_min & Geometric Elbow Tails)")
+            p0_init, p1_init, p2_init, p3_init, p4_init, p5_init, p6_init = get_param_headers_html("en")
 
-            with gr.Row():
+            param_mode_radio = gr.Radio(
+                choices=[
+                    ("Auto — Statistical / Data-Driven (Default: derives L_min, L_max & Bonferroni r_min)", "Auto"),
+                    ("Manual — Custom Length & Recurrence Range", "Manual")
+                ],
+                value="Auto",
+                label="Parameter Selection Mode",
+                interactive=True
+            )
+
+            with gr.Row(visible=True) as auto_params_row:
+                with gr.Column():
+                    p0_hdr = gr.HTML(p0_init)
+                    alpha_input = gr.Number(
+                        value=0.05, minimum=0.001, maximum=0.5, step=0.01,
+                        show_label=False
+                    )
+
+            with gr.Row(visible=False) as manual_params_row:
                 with gr.Column():
                     p1_hdr = gr.HTML(p1_init)
                     min_len_input = gr.Number(
@@ -1063,27 +1123,39 @@ def build_app():
             outputs=[step1_container, step2_container]
         )
 
-        # Pre-check automatically runs when files are uploaded or tail bounds change
+        # Toggle Auto vs Manual parameter rows
+        param_mode_radio.change(
+            fn=lambda mode: (gr.update(visible=(mode == "Auto")), gr.update(visible=(mode == "Manual"))),
+            inputs=[param_mode_radio],
+            outputs=[auto_params_row, manual_params_row]
+        )
+
+        # Pre-check automatically runs when files are uploaded or tail bounds / alpha change
         upload_input.change(
             fn=run_precheck_job,
-            inputs=[upload_input, min_tail_pct_input, max_tail_pct_input, lang_state],
+            inputs=[upload_input, min_tail_pct_input, max_tail_pct_input, alpha_input, lang_state],
             outputs=[precheck_html]
         )
         min_tail_pct_input.change(
             fn=run_precheck_job,
-            inputs=[upload_input, min_tail_pct_input, max_tail_pct_input, lang_state],
+            inputs=[upload_input, min_tail_pct_input, max_tail_pct_input, alpha_input, lang_state],
             outputs=[precheck_html]
         )
         max_tail_pct_input.change(
             fn=run_precheck_job,
-            inputs=[upload_input, min_tail_pct_input, max_tail_pct_input, lang_state],
+            inputs=[upload_input, min_tail_pct_input, max_tail_pct_input, alpha_input, lang_state],
+            outputs=[precheck_html]
+        )
+        alpha_input.change(
+            fn=run_precheck_job,
+            inputs=[upload_input, min_tail_pct_input, max_tail_pct_input, alpha_input, lang_state],
             outputs=[precheck_html]
         )
 
         # Language Switcher Handler
-        def switch_language(selected_lang, uploaded_files, min_tp, max_tp):
-            p1, p2, p3, p4, p5, p6 = get_param_headers_html(selected_lang)
-            pre_html = run_precheck_job(uploaded_files, min_tp, max_tp, lang=selected_lang)
+        def switch_language(selected_lang, uploaded_files, min_tp, max_tp, alpha_v, cur_pmode):
+            p0, p1, p2, p3, p4, p5, p6 = get_param_headers_html(selected_lang)
+            pre_html = run_precheck_job(uploaded_files, min_tp, max_tp, alpha_v, lang=selected_lang)
             if selected_lang == 'he':
                 return (
                     "he",
@@ -1096,8 +1168,16 @@ def build_app():
                     "### 1. העלאת דאטה-סטים של Surprisal Analysis (SA)",
                     gr.update(label="העלה קבצי Excel (.xlsx / .xls) או ארכיון .zip (פורמט א': Gvalues/Lambavalues או G.xlsx+L.xlsx; פורמט ב': טבלאות Tail)"),
                     pre_html,
-                    "### 2. פרמטרי הרצה (זנבות מרפק גיאומטרי אוטומטי והתאמת Best-Fit 1:1)",
-                    p1, p2, p3, p4, p5, p6,
+                    "### 2. פרמטרי הרצה (זיהוי סטטיסטי אוטומטי של L_min / r_min וזנבות מרפק גיאומטרי)",
+                    gr.update(
+                        label="מצב קביעת פרמטרים",
+                        choices=[
+                            ("אוטומטי — סטטיסטי מהדאטה (ברירת מחדל: גוזר L_min, L_max ו-r_min בונפרוני)", "Auto"),
+                            ("ידני — בחירת טווח אורך וחזרתיות מותאם אישית", "Manual")
+                        ],
+                        value=cur_pmode
+                    ),
+                    p0, p1, p2, p3, p4, p5, p6,
                     gr.update(value="▶ הרץ אלגוריתם Set Cover חמדן והפק קבצי פלט"),
                     get_deliverables_info_html("he")
                 )
@@ -1112,15 +1192,23 @@ def build_app():
                 "### 1. Upload Surprisal Analysis (SA) Datasets",
                 gr.update(label="Upload Excel File(s) (.xlsx / .xls) or .zip Archive (Format A: Gvalues/Lambavalues or paired G.xlsx+L.xlsx; Format B: Tail Tables)"),
                 pre_html,
-                "### 2. Execution Parameters (Automatic Geometric Elbow Tails & Best-Fit 1:1 Solver)",
-                p1, p2, p3, p4, p5, p6,
+                "### 2. Execution Parameters (Automatic Statistical L_min / r_min & Geometric Elbow Tails)",
+                gr.update(
+                    label="Parameter Selection Mode",
+                    choices=[
+                        ("Auto — Statistical / Data-Driven (Default: derives L_min, L_max & Bonferroni r_min)", "Auto"),
+                        ("Manual — Custom Length & Recurrence Range", "Manual")
+                    ],
+                    value=cur_pmode
+                ),
+                p0, p1, p2, p3, p4, p5, p6,
                 gr.update(value="▶ Run Greedy Set Cover Analysis & Generate Deliverables"),
                 get_deliverables_info_html("en")
             )
 
         lang_radio.change(
             fn=switch_language,
-            inputs=[lang_radio, upload_input, min_tail_pct_input, max_tail_pct_input],
+            inputs=[lang_radio, upload_input, min_tail_pct_input, max_tail_pct_input, alpha_input, param_mode_radio],
             outputs=[
                 lang_state,
                 header_html,
@@ -1133,7 +1221,8 @@ def build_app():
                 upload_input,
                 precheck_html,
                 step2_params_title,
-                p1_hdr, p2_hdr, p3_hdr, p4_hdr, p5_hdr, p6_hdr,
+                param_mode_radio,
+                p0_hdr, p1_hdr, p2_hdr, p3_hdr, p4_hdr, p5_hdr, p6_hdr,
                 run_btn,
                 deliverables_info_box
             ]
@@ -1150,7 +1239,9 @@ def build_app():
                 max_tail_pct_input,
                 min_rec_input,
                 mining_strategy_input,
-                lang_state
+                lang_state,
+                param_mode_radio,
+                alpha_input
             ],
             outputs=[
                 summary_display,
