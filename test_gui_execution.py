@@ -370,7 +370,7 @@ def test_run():
             'weight': 0.5
         })
     seen_high_dim, mode_used = mine_candidate_signatures(
-        synthetic_g_data, min_es_length=300, max_es_length=500, min_overlap=300, min_g_recurrence=2
+        synthetic_g_data, min_es_length=300, max_es_length=500
     )
     print(f"   - High-dimensional mining mode: {mode_used}, candidates found: {len(seen_high_dim)}")
     assert len(seen_high_dim) > 0, "Expected high-dimensional candidates to be mined"

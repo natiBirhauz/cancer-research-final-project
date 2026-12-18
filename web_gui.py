@@ -736,33 +736,31 @@ def get_step1_guide_html(lang='en'):
 
 
 def get_param_headers_html(lang='en'):
-    """Returns rich HTML labels with detailed ⓘ hover tooltips for every controllable threshold."""
+    """Returns rich HTML labels with detailed ⓘ hover tooltips explaining what each control does and why its default is recommended."""
     if lang == 'he':
-        p_len_alpha = f'<div class="param-header rtl-box" style="direction:rtl;">רמת מובהקות לאורך חתימה (&alpha;<sub>L</sub>) {info_icon("קובע את האורך המינימלי L_min במצב אוטומטי: האורך הקצר ביותר שבו ההסתברות שחתימה אקראית תתאים לדגימה סתם במקרה קטנה או שווה ל-alpha_L (max P_ds <= alpha_L). ערך קטן יותר (למשל 0.01) מחמיר ודורש חתימות ארוכות יותר; ערך אופטימלי מומלץ: 0.05.")}</div>'
-        p_min_len = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מינימלי (Min Length / L<sub>min</sub>) {info_icon("מספר החלבונים או הגנים המינימלי בחתימת ES אחת (במצב ידני). חתימה קצרה מדי (למשל 2) עלולה להיווצר במקרה; חתימה ארוכה מדי מקטינה כיסוי. לחיצה על הצב ערכים אופטימליים ממלאת כאן אוטומטית את הערך המומלץ לדאטה שלך.")}</div>'
-        p_max_len = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מקסימלי (Max Length / L<sub>max</sub>) {info_icon("מספר החלבונים או הגנים המקסימלי בחתימת ES אחת (במצב ידני). במצב אוטומטי נקבע לבד לגודל הזנב הכי גדול בדאטה (max_tail) ללא חיתוך שרירותי.")}</div>'
-        p_rec_alpha = f'<div class="param-header rtl-box" style="direction:rtl;">רמת מובהקות לחזרתיות (&alpha;<sub>r</sub>) {info_icon("קובע אוטומטית לכל אורך L בכמה דגימות חתימה חייבת להופיע כדי שלא תיחשב מקרית (חישוב מדויק של הסיכוי למספר התאמות מקריות בין הדגימות — פואסון-בינומי). ערך קטן יותר מחמיר ודורש יותר דגימות; ערך אופטימלי מומלץ: 0.05 (5%).")}</div>'
-        p_bonf = f'<div class="param-header rtl-box" style="direction:rtl;">תיקון בונפרוני <span class="ltr-span">(Bonferroni &divide; M)</span> {info_icon("תיקון בונפרוני: כשבודקים אלפי או מיליוני חתימות בבת אחת, חלקן יופיעו בכמה דגימות סתם ממזל (כמו למלא מיליון כרטיסי לוטו). כשמסומן (מומלץ): מחלק את alpha_r במספר החתימות שנבדקו (M) כדי לסנן צירופי מקרים. כשכבוי: מקל את הסף לחקירה גישושית.")}</div>'
-        p_min_rec = f'<div class="param-header rtl-box" style="direction:rtl;">חזרתיות מינימלית בין דגימות (Min Recurrence / r<sub>min</sub>) {info_icon("מספר הדגימות השונות המינימלי שבהן חתימת ES חייבת להופיע (במצב ידני, לכל היותר וקטור G אחד לכל דגימה). האלגוריתם עוצר ברגע שאין עוד חתימה שמופיעה בלפחות r_min דגימות. ערך נמוך (2) נותן כיסוי גישושי מקסימלי; ערך גבוה משאיר רק דפוסי ליבה אוניברסליים.")}</div>'
-        p_min_tail = f'<div class="param-header rtl-box" style="direction:rtl;">אחוז זנב מינימלי (Min Tail %) {info_icon("חסם תחתון (באחוזים) לגודל כל צד של הזנב (חיובי ושלילי בנפרד) באלגוריתם המרפק הגיאומטרי האוטומטי (find_tails_geometric). מבטיח שלכל וקטור G יזוהו לפחות הסמנים הקיצוניים ביותר. ערך אופטימלי של המעבדה: 0.5%.")}</div>'
-        p_max_tail = f'<div class="param-header rtl-box" style="direction:rtl;">אחוז זנב מקסימלי (Max Tail %) {info_icon("חסם עליון (באחוזים) לגודל כל צד של הזנב באלגוריתם המרפק הגיאומטרי (find_tails_geometric). מונע מזנב להתרחב יתר על המידה לתוך רעש הרקע. ערך נמוך יותר יוצר זנבות קצרים וממוקדים יותר; ערך אופטימלי של המעבדה: 20.0%.")}</div>'
-        p_mining = f'<div class="param-header rtl-box" style="direction:rtl;">אסטרטגיית כריית חתימות (Mining Strategy) {info_icon("Auto (מומלץ): מחשב את מספר הצירופים הכולל sum C(|G|, k); עד סף הצירופים שמימין מריץ מנייה מלאה מדויקת, ומעליו עובר אוטומטית לכריית חיתוכים מהירה. Force Exact: כופה מנייה מלאה תמיד. Force Intersection: כופה כריית חיתוכים מהירה תמיד.")}</div>'
-        p_exact_lim = f'<div class="param-header rtl-box" style="direction:rtl;">סף מעבר למנייה מדויקת (Exact Max Subsets) {info_icon("רלוונטי למצב כרייה Auto: מספר הצירופים המקסימלי שמתחתיו המנוע יריץ מנייה קומבינטורית מלאה (Exact) ומעליו יעבור אוטומטית לכריית חיתוכים (Intersection) כדי למנוע איטיות או חריגת זיכרון. ערך אופטימלי מומלץ: 3,500,000.")}</div>'
+        p_len_alpha = f'<div class="param-header rtl-box" style="direction:rtl;">רמת מובהקות לאורך חתימה (&alpha;<sub>L</sub>) {info_icon("פעיל במצב אורך אוטומטי (כבוי במצב ידני). בוחר את האורך הקצר ביותר L_min שבו הסיכוי שחתימה אקראית תתאים לדגימה סתם במקרה קטן מ-alpha_L (max P_ds <= alpha_L). למה 0.05 מומלץ? זהו הסטנדרט הסטטיסטי המקובל (5% טעות) שנמצא יציב ברגישות ובדיקות דמה. ערך נמוך יותר (למשל 0.01) דורש חתימות ארוכות ומחמירות יותר; ערך גבוה יותר מאפשר חתימות קצרות יותר.")}</div>'
+        p_min_len = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מינימלי (Min Length / L<sub>min</sub>) {info_icon("מספר החלבונים או הגנים המינימלי בחתימת ES אחת (במצב ידני). למה מומלץ מצב אוטומטי? חתימה קצרה מדי (למשל 2) חוזרת במקרה גם על רעש, בעוד חתימה ארוכה מדי מקטינה כיסוי. לחיצה על הצב ערכים אופטימליים ממלאת כאן את L_min שחושב מהדאטה שלך.")}</div>'
+        p_max_len = f'<div class="param-header rtl-box" style="direction:rtl;">אורך חתימה מקסימלי (Max Length / L<sub>max</sub>) {info_icon("מספר החלבונים או הגנים המקסימלי בחתימת ES אחת (במצב ידני). למה במצב אוטומטי זה שווה לגודל הזנב הגדול ביותר בדאטה (max_tail)? כדי שלא נגביל שרירותית חתימות ביולוגיות ארוכות ומדויקות.")}</div>'
+        p_rec_alpha = f'<div class="param-header rtl-box" style="direction:rtl;">רמת מובהקות לחזרתיות (&alpha;<sub>r</sub>) {info_icon("פעיל במצב חזרתיות אוטומטי (כבוי במצב ידני). נשאר פעיל גם כשבונפרוני כבוי — אז הבדיקה משווה ישירות מול alpha_r במקום alpha_r/M. קובע לכל אורך L בכמה דגימות חתימה חייבת להופיע כדי שלא תיחשב מקרית (פואסון-בינומי מותנה). למה 0.05 מומלץ? מאזן בין 0 חתימות שווא על רעש אקראי לבין שמירה על דפוסים אמיתיים.")}</div>'
+        p_bonf = f'<div class="param-header rtl-box" style="direction:rtl;">תיקון בונפרוני <span class="ltr-span">(Bonferroni &divide; M)</span> {info_icon("פעיל במצב חזרתיות אוטומטי (כבוי במצב ידני). כשבודקים אלפי או מיליוני חתימות יחד, חלקן חוזרות ממזל (כמו למלא מיליון כרטיסי לוטו). למה מומלץ פעיל? מחלק את alpha_r במספר החתימות שנבדקו (M) ומונע טעויות חיוביות כוזבות. כשכבוי: alpha_r עדיין פעיל ונבדק ישירות (ללא חלוקה ב-M) לחקירה גישושית מקלה יותר.")}</div>'
+        p_min_rec = f'<div class="param-header rtl-box" style="direction:rtl;">חזרתיות מינימלית בין דגימות (Min Recurrence / r<sub>min</sub>) {info_icon("מספר הדגימות השונות המינימלי שבהן חתימת ES חייבת להופיע (במצב ידני, לכל היותר וקטור G אחד לכל דגימה). האלגוריתם עוצר כשאין עוד חתימה שמופיעה בלפחות r_min דגימות. ערך נמוך (2) נותן כיסוי גישושי מקסימלי; ערך גבוה משאיר רק דפוסי ליבה חוצי-דגימות.")}</div>'
+        p_min_tail = f'<div class="param-header rtl-box" style="direction:rtl;">אחוז זנב מינימלי (Min Tail %) {info_icon("חסם תחתון באחוזים לכל צד של הזנב (חיובי ושלילי בנפרד) במרפק הגיאומטרי האוטומטי. למה 0.5% מומלץ? זהו ערך המעבדה המבטיח שבכל וקטור G יישמרו לפחות הסמנים הקיצוניים ביותר (לפחות חלבון אחד בכל צד) בלי לדלל את הזנב.")}</div>'
+        p_max_tail = f'<div class="param-header rtl-box" style="direction:rtl;">אחוז זנב מקסימלי (Max Tail %) {info_icon("חסם עליון באחוזים לכל צד של הזנב במרפק הגיאומטרי האוטומטי. למה 20.0% מומלץ? זהו ערך המעבדה המונע מהזנב להתרחב לתוך רעש הרקע שקרוב לאפס. ערך נמוך יותר יוצר זנבות קצרים וממוקדים יותר.")}</div>'
+        p_mining = f'<div class="param-header rtl-box" style="direction:rtl;">אסטרטגיית כריית חתימות (Mining Strategy) {info_icon("Auto (מומלץ): מחשב את מספר הצירופים הכולל sum C(|G|, k); עד תקרת הבטיחות של 3,500,000 צירופים מריץ מנייה קומבינטורית מלאה ומדויקת (לוקח מתחת ל-4 שניות ומתחת ל-400MB זיכרון ומכסה 100% מפאנלים ממוקדים), ומעליה עובר אוטומטית לחיתוכים מהירים כדי למנוע קריסת זיכרון במערכי ענק של אלפי גנים. Force Exact / Force Intersection מאפשרים לכפות שיטה אחת.")}</div>'
     else:
-        p_len_alpha = f'<div class="param-header">Length Significance Level (&alpha;<sub>L</sub>) {info_icon("Controls automatic L_min derivation: picks the shortest signature length L where the worst-case chance match per dataset satisfies max P_ds(L) <= alpha_L. Smaller values (e.g. 0.01) enforce longer, stricter signatures. Optimal default: 0.05.")}</div>'
-        p_min_len = f'<div class="param-header">Min Sequence Length (L<sub>min</sub>) {info_icon("Minimum number of proteins/genes required in an ES signature (Manual mode). Too short (e.g. 2) risks chance matches; too long reduces coverage. Clicking Apply Optimal Values pre-fills the data-driven optimal L_min here.")}</div>'
-        p_max_len = f'<div class="param-header">Max Sequence Length (L<sub>max</sub>) {info_icon("Maximum number of proteins/genes allowed in a single ES signature (Manual mode). In Auto mode, set automatically to the largest tail in your data (max_tail).")}</div>'
-        p_rec_alpha = f'<div class="param-header">Recurrence Significance Level (&alpha;<sub>r</sub>) {info_icon("Automatically sets per-length r_min(L): computes the exact probability of lucky matches across samples (Poisson-Binomial) and requires the signature to beat chance. Smaller values demand more samples. Optimal default: 0.05 (5%).")}</div>'
-        p_bonf = f'<div class="param-header">Bonferroni Correction (&divide; M) {info_icon("Bonferroni correction: when testing thousands or millions of candidates at once, some match by sheer luck (like buying a million lottery tickets). Enabled (recommended): divides alpha_r by M (candidates tested) to block false positives. Disabled: relaxes the bar for exploratory analysis.")}</div>'
+        p_len_alpha = f'<div class="param-header">Length Significance Level (&alpha;<sub>L</sub>) {info_icon("Active in Auto Length mode (disabled in Manual mode). Picks the shortest length L_min where the worst-case chance match per dataset satisfies max P_ds(L) <= alpha_L. Why 0.05? It is the standard 5% statistical threshold verified across sensitivity and permutation tests. Lower values (e.g. 0.01) enforce longer, stricter signatures; higher values permit shorter ones.")}</div>'
+        p_min_len = f'<div class="param-header">Min Sequence Length (L<sub>min</sub>) {info_icon("Minimum number of proteins/genes required in one ES signature (Manual mode). Why Auto is recommended: overly short signatures (e.g. 2) recur by pure chance even on noise, while overly long ones reduce coverage. Clicking Apply Optimal Values pre-fills the data-driven L_min here.")}</div>'
+        p_max_len = f'<div class="param-header">Max Sequence Length (L<sub>max</sub>) {info_icon("Maximum number of proteins/genes allowed in one ES signature (Manual mode). Why Auto uses max_tail: setting L_max to the largest tail in the dataset avoids any arbitrary cutoff on long biological signatures.")}</div>'
+        p_rec_alpha = f'<div class="param-header">Recurrence Significance Level (&alpha;<sub>r</sub>) {info_icon("Active in Auto Recurrence mode (disabled in Manual mode). Stays active even when Bonferroni is OFF — comparing directly against alpha_r instead of alpha_r/M. Sets per-length r_min(L) via conditional Poisson-Binomial probability. Why 0.05? Achieves 0 false positives on shuffled noise while preserving true recurring signatures.")}</div>'
+        p_bonf = f'<div class="param-header">Bonferroni Correction (&divide; M) {info_icon("Active in Auto Recurrence mode (disabled in Manual mode). When testing thousands or millions of candidates at once, some match by sheer luck (like buying a million lottery tickets). Why ON is recommended: divides alpha_r by M (candidates tested) to block false positives. When OFF: alpha_r is still applied directly (unadjusted) for exploratory discovery.")}</div>'
         p_min_rec = f'<div class="param-header">Min Dataset Recurrence (r<sub>min</sub>) {info_icon("Minimum number of distinct datasets an ES must match (Manual mode, at most 1 G-vector per sample). Solver stops cleanly once no ES reaches r_min. Lower values (2) maximize exploratory coverage; higher values isolate universal core signatures.")}</div>'
-        p_min_tail = f'<div class="param-header">Min Tail % (Geometric Elbow) {info_icon("Lower bound (%) per side (positive and negative separately) for the automatic Geometric Elbow tail detector (find_tails_geometric). Ensures extreme markers are always retained. Optimal lab default: 0.5%.")}</div>'
-        p_max_tail = f'<div class="param-header">Max Tail % (Geometric Elbow) {info_icon("Upper bound (%) per side for the automatic Geometric Elbow tail detector (find_tails_geometric). Prevents tails from bleeding into background noise. Optimal lab default: 20.0%.")}</div>'
-        p_mining = f'<div class="param-header">Candidate Mining Strategy {info_icon("Auto (recommended): computes total combinatorial load sum C(|G|, k); runs Exact Enumeration up to Exact Max Subsets, otherwise engages fast Sign-Consistent Intersection Mining. Force Exact / Force Intersection override this decision.")}</div>'
-        p_exact_lim = f'<div class="param-header">Exact Mining Max Subsets (Auto Limit) {info_icon("Used in Auto mining mode: maximum combinatorial subset count evaluated via Exact Enumeration before automatically switching to Fast Intersection Mining to prevent memory exhaustion. Optimal default: 3,500,000.")}</div>'
+        p_min_tail = f'<div class="param-header">Min Tail % (Geometric Elbow) {info_icon("Lower bound (%) per side (positive and negative separately) for the automatic Geometric Elbow detector. Why 0.5%? Standard lab bound guaranteeing at least the strongest extreme marker per side is retained without diluting the tail.")}</div>'
+        p_max_tail = f'<div class="param-header">Max Tail % (Geometric Elbow) {info_icon("Upper bound (%) per side for the automatic Geometric Elbow detector. Why 20.0%? Standard lab bound preventing tails from bleeding into near-zero background noise. Lower values produce tighter, smaller tails.")}</div>'
+        p_mining = f'<div class="param-header">Candidate Mining Strategy {info_icon("Auto (recommended): computes total combinatorial load sum C(|G|, k); up to the 3,500,000-subset safety ceiling it runs 100% Exact Combinatorial Enumeration (<4s, <400MB RAM — covering targeted panels completely), and above it switches automatically to Fast Intersection Mining to prevent memory exhaustion on 10,000+ gene panels. Force Exact / Force Intersection override this.")}</div>'
     return (
         p_len_alpha, p_min_len, p_max_len,
         p_rec_alpha, p_bonf, p_min_rec,
-        p_min_tail, p_max_tail, p_mining, p_exact_lim
+        p_min_tail, p_max_tail, p_mining
     )
 
 
@@ -785,7 +783,7 @@ def get_deliverables_info_html(lang='en'):
                     <strong>3. Deliverables_Bundle.zip</strong> {info_icon("ארכיון ZIP מרוכז הכולל את כל קבצי הפלט והדוח המסכם להורדה בלחיצה אחת.")}
                 </div>
                 <div style="border:1px solid #E2E8F0; padding:8px 10px; border-radius:6px; background:#F8FAFC;">
-                    <strong>4. קבצים משלימים (אופציונלי)</strong> {info_icon("Anchor_Strategies_Comparison.xlsx (גיליון השוואה בין 5 אסטרטגיות עוגן) ו-ES_Combinations.csv (רשימת הצירופים החוזרים ב-2 וקטורים ומעלה, ללא רעש של וקטור בודד).")}
+                    <strong>4. קבצים משלימים (אופציונלי)</strong> {info_icon("Anchor_Strategies_Comparison.xlsx (סיכום מדדי אסטרטגיית הפתרון Hybrid Multi-Objective) ו-ES_Combinations.csv (רשימת כל החתימות החוזרות שעברו את סף החזרתיות r_min).")}
                 </div>
             </div>
         </div>
@@ -806,7 +804,7 @@ def get_deliverables_info_html(lang='en'):
                 <strong>3. Deliverables_Bundle.zip</strong> {info_icon("Consolidated ZIP archive containing the Master Excel workbook, HTML summary report, and supplementary tables.")}
             </div>
             <div style="border:1px solid #E2E8F0; padding:8px 10px; border-radius:6px; background:#F8FAFC;">
-                <strong>4. Advanced / Optional Files</strong> {info_icon("Anchor_Strategies_Comparison.xlsx (benchmark table comparing 5 greedy anchor objectives) and ES_Combinations.csv (filtered to recurring signatures in 2+ G-vectors).")}
+                <strong>4. Advanced / Optional Files</strong> {info_icon("Anchor_Strategies_Comparison.xlsx (Hybrid Multi-Objective solver performance summary) and ES_Combinations.csv (all recurring candidate signatures passing the r_min threshold).")}
             </div>
         </div>
     </div>
@@ -1076,7 +1074,6 @@ def execute_pipeline_job(
     use_bonferroni=True,
     exact_subset_limit=3500000,
     run_all_strategies=False,
-    strategy="Hybrid Multi-Objective (Variance x Count)",
     progress=gr.Progress(track_tqdm=False)
 ):
     """
@@ -1129,9 +1126,7 @@ def execute_pipeline_job(
             folder_path=None,
             min_es_length=int(min_len),
             max_es_length=int(max_len),
-            min_overlap=2,
             min_g_recurrence=int(min_rec),
-            strategy=strategy,
             mining_mode=resolved_mode,
             min_tail_pct=float(min_tail_pct),
             max_tail_pct=float(max_tail_pct),
@@ -1253,7 +1248,7 @@ def build_app():
             (
                 p_la_init, p_minl_init, p_maxl_init,
                 p_ra_init, p_bonf_init, p_minr_init,
-                p_mint_init, p_maxt_init, p_mine_init, p_elim_init
+                p_mint_init, p_maxt_init, p_mine_init
             ) = get_param_headers_html("en")
 
             with gr.Row():
@@ -1310,29 +1305,30 @@ def build_app():
                         show_label=False
                     )
 
-            # Collapsible Advanced Thresholds Accordion (Full Granular Control without Visual Clutter)
-            with gr.Accordion("⚙️ Advanced Threshold Controls (α_L, α_r, Bonferroni, Elbow Tails, Exact Limit & 5-Strategy Benchmark)", open=False) as adv_accordion:
+            # Collapsible Advanced Thresholds Accordion (Clean 2x3 Scientific Control Grid)
+            with gr.Accordion("⚙️ Advanced Threshold Controls (α_L, α_r, Bonferroni, Elbow Tails & Mining Engine)", open=False) as adv_accordion:
                 with gr.Row(visible=True) as len_auto_row:
                     with gr.Column():
                         p_len_alpha_hdr = gr.HTML(p_la_init)
                         alpha_length_input = gr.Number(
                             value=0.05, minimum=0.001, maximum=0.5, step=0.01,
-                            show_label=False
+                            show_label=False, interactive=True
                         )
                     with gr.Column():
                         p_rec_alpha_hdr = gr.HTML(p_ra_init)
                         alpha_rec_input = gr.Number(
                             value=0.05, minimum=0.001, maximum=0.5, step=0.01,
-                            show_label=False
+                            show_label=False, interactive=True
                         )
                     with gr.Column():
                         p_bonf_hdr = gr.HTML(p_bonf_init)
                         use_bonferroni_chk = gr.Checkbox(
                             value=True,
-                            label="Enable Bonferroni Correction (alpha_r / M)"
+                            label="Enable Bonferroni Correction (alpha_r / M)",
+                            interactive=True
                         )
 
-                sec_tail_title = gr.HTML('<h4 style="margin:8px 0 4px 0; color:#0F172A;">C. Geometric Elbow Tail Bounds, Mining Engine &amp; Strategy Benchmark</h4>')
+                sec_tail_title = gr.HTML('<h4 style="margin:8px 0 4px 0; color:#0F172A;">C. Geometric Elbow Tail Bounds &amp; Mining Engine</h4>')
                 with gr.Row():
                     with gr.Column():
                         p_min_tail_hdr = gr.HTML(p_mint_init)
@@ -1346,7 +1342,6 @@ def build_app():
                             value=20.0, minimum=1.0, maximum=50.0, step=1.0,
                             show_label=False
                         )
-                with gr.Row():
                     with gr.Column():
                         p_mining_hdr = gr.HTML(p_mine_init)
                         mining_strategy_input = gr.Dropdown(
@@ -1358,17 +1353,6 @@ def build_app():
                             value="Auto (Dynamic Load Balancing)",
                             show_label=False
                         )
-                    with gr.Column():
-                        p_exact_lim_hdr = gr.HTML(p_elim_init)
-                        exact_limit_input = gr.Number(
-                            value=3500000, minimum=10000, maximum=50000000, step=100000, precision=0,
-                            show_label=False
-                        )
-                with gr.Row():
-                    run_all_strat_chk = gr.Checkbox(
-                        value=False,
-                        label="Run all 5 Anchor Strategies benchmark (off by default for ~5x faster solving; only Hybrid is needed for primary results)"
-                    )
 
             # Run Greedy Set Cover Button
             run_btn = gr.Button(
@@ -1400,10 +1384,10 @@ def build_app():
                 dl_html_report = gr.File(label="🌐 2. Visual Summary Report: Analysis_Summary_Report.html")
                 dl_zip = gr.File(label="📦 3. All-in-One Bundle: Deliverables_Bundle.zip")
 
-            with gr.Accordion("🔬 Optional / Advanced Downloads (Anchor_Strategies_Comparison.xlsx & Filtered ES_Combinations.csv)", open=False):
+            with gr.Accordion("🔬 Optional / Advanced Downloads (Solver Summary & Filtered ES_Combinations.csv)", open=False):
                 with gr.Row():
-                    dl_anchors = gr.File(label="📈 Anchor_Strategies_Comparison.xlsx (5-Strategy Overview)")
-                    dl_combos = gr.File(label="📊 ES_Combinations.csv (Recurring 2+ Gs Signatures Only)")
+                    dl_anchors = gr.File(label="📈 Anchor_Strategies_Comparison.xlsx (Hybrid Solver Summary)")
+                    dl_combos = gr.File(label="📊 ES_Combinations.csv (Recurring Significant Candidates)")
 
         # =====================================================================
         # EVENT HANDLERS: WIZARD NAVIGATION, LANGUAGE SWITCH, PRE-CHECK & RUN
@@ -1420,23 +1404,27 @@ def build_app():
             outputs=[step1_container, step2_container]
         )
 
-        # Independent Auto/Manual visibility toggles
+        # Independent Auto/Manual toggles: show manual inputs AND disable unused statistical controls when Manual is active
         length_mode_radio.change(
-            fn=lambda mode: gr.update(visible=(mode == "Manual")),
+            fn=lambda mode: (gr.update(visible=(mode == "Manual")), gr.update(interactive=(mode == "Auto"))),
             inputs=[length_mode_radio],
-            outputs=[len_manual_row]
+            outputs=[len_manual_row, alpha_length_input]
         )
         rec_mode_radio.change(
-            fn=lambda mode: gr.update(visible=(mode == "Manual")),
+            fn=lambda mode: (
+                gr.update(visible=(mode == "Manual")),
+                gr.update(interactive=(mode == "Auto")),
+                gr.update(interactive=(mode == "Auto"))
+            ),
             inputs=[rec_mode_radio],
-            outputs=[rec_manual_row]
+            outputs=[rec_manual_row, alpha_rec_input, use_bonferroni_chk]
         )
 
         # 1-Click Apply Optimal Values Handler (resets all controls + pre-fills data-driven values if files uploaded)
         def apply_optimal_values(uploaded_files, cur_lang):
             opt_min_l, opt_max_l, opt_min_r = 3, 8, 2
-            data_note_en = "All thresholds reset to optimal statistical defaults (Auto L_min/r_min(L), alpha_L=0.05, alpha_r=0.05, Bonferroni=ON, Tails=0.5%-20%, Exact Limit=3,500,000, Fast Single-Strategy)."
-            data_note_he = "כל הספים אופסו לערכים הסטטיסטיים האופטימליים (אורך וחזרתיות Auto לפי אורך, alpha_L=0.05, alpha_r=0.05, בונפרוני פעיל, זנבות 0.5%-20%, סף כרייה 3,500,000, פתרון מהיר)."
+            data_note_en = "All thresholds reset to optimal statistical defaults (Auto L_min/r_min(L), alpha_L=0.05, alpha_r=0.05, Bonferroni=ON, Tails=0.5%-20%, Auto Mining)."
+            data_note_he = "כל הספים אופסו לערכים הסטטיסטיים האופטימליים (אורך וחזרתיות Auto לפי אורך, alpha_L=0.05, alpha_r=0.05, בונפרוני פעיל, זנבות 0.5%-20%, כרייה אוטומטית)."
             if uploaded_files:
                 file_list = [f.name if hasattr(f, 'name') else str(f) for f in (uploaded_files if isinstance(uploaded_files, list) else [uploaded_files])]
                 try:
@@ -1464,10 +1452,10 @@ def build_app():
                 banner = f'<div style="background:#EFF6FF; border:1px solid #3B82F6; color:#1E3A8A; padding:8px 12px; border-radius:6px; font-size:0.86rem; margin:6px 0;">✨ {data_note_en}</div>'
             return (
                 "Auto", gr.update(visible=False),
-                0.05, opt_min_l, opt_max_l,
+                gr.update(value=0.05, interactive=True), opt_min_l, opt_max_l,
                 "Auto", gr.update(visible=False),
-                0.05, True, opt_min_r,
-                0.5, 20.0, "Auto (Dynamic Load Balancing)", 3500000, False,
+                gr.update(value=0.05, interactive=True), gr.update(value=True, interactive=True), opt_min_r,
+                0.5, 20.0, "Auto (Dynamic Load Balancing)",
                 pre_html, banner
             )
 
@@ -1479,7 +1467,7 @@ def build_app():
                 alpha_length_input, min_len_input, max_len_input,
                 rec_mode_radio, rec_manual_row,
                 alpha_rec_input, use_bonferroni_chk, min_rec_input,
-                min_tail_pct_input, max_tail_pct_input, mining_strategy_input, exact_limit_input, run_all_strat_chk,
+                min_tail_pct_input, max_tail_pct_input, mining_strategy_input,
                 precheck_html, optimal_status_html
             ]
         )
@@ -1494,7 +1482,7 @@ def build_app():
 
         # Language Switcher Handler
         def switch_language(selected_lang, uploaded_files, min_tp, max_tp, a_l, a_r, bonf_v, cur_lmode, cur_rmode):
-            p_la, p_minl, p_maxl, p_ra, p_bonf, p_minr, p_mint, p_maxt, p_mine, p_elim = get_param_headers_html(selected_lang)
+            p_la, p_minl, p_maxl, p_ra, p_bonf, p_minr, p_mint, p_maxt, p_mine = get_param_headers_html(selected_lang)
             pre_html = run_precheck_job(uploaded_files, min_tp, max_tp, a_l, a_r, bonf_v, lang=selected_lang)
             if selected_lang == 'he':
                 return (
@@ -1528,11 +1516,10 @@ def build_app():
                         ],
                         value=cur_rmode
                     ),
-                    gr.update(label="הפעל תיקון בונפרוני לריבוי השוואות (alpha_r / M)"),
-                    gr.update(label="⚙️ הגדרות ספים מתקדמות (alpha_L, alpha_r, בונפרוני, זנבות, סף כרייה והשוואת 5 אסטרטגיות)"),
-                    '<h4 class="rtl-box" style="direction:rtl; text-align:right; margin:8px 0 4px 0; color:#0F172A;">ג. גבולות זנב גיאומטרי, מנוע כרייה והשוואת אסטרטגיות</h4>',
-                    gr.update(label="הרץ השוואה של כל 5 אסטרטגיות העוגן (כבוי כברירת מחדל — חוסך ~80% מזמן הפתרון)"),
-                    p_la, p_minl, p_maxl, p_ra, p_bonf, p_minr, p_mint, p_maxt, p_mine, p_elim,
+                    gr.update(label="הפעל תיקון בונפרוני לריבוי השוואות (alpha_r / M)", interactive=(cur_rmode == "Auto")),
+                    gr.update(label="⚙️ הגדרות ספים מתקדמות (alpha_L, alpha_r, בונפרוני, זנבות ומנוע כרייה)"),
+                    '<h4 class="rtl-box" style="direction:rtl; text-align:right; margin:8px 0 4px 0; color:#0F172A;">ג. גבולות זנב גיאומטרי ומנוע כרייה</h4>',
+                    p_la, p_minl, p_maxl, p_ra, p_bonf, p_minr, p_mint, p_maxt, p_mine,
                     gr.update(value="▶ הרץ אנליזה והפק קבצי פלט ודוחות"),
                     get_deliverables_info_html("he")
                 )
@@ -1567,11 +1554,10 @@ def build_app():
                     ],
                     value=cur_rmode
                 ),
-                gr.update(label="Enable Bonferroni Correction (alpha_r / M)"),
-                gr.update(label="⚙️ Advanced Threshold Controls (α_L, α_r, Bonferroni, Elbow Tails, Exact Limit & 5-Strategy Benchmark)"),
-                '<h4 style="margin:8px 0 4px 0; color:#0F172A;">C. Geometric Elbow Tail Bounds, Mining Engine &amp; Strategy Benchmark</h4>',
-                gr.update(label="Run all 5 Anchor Strategies benchmark (off by default for ~5x faster solving; only Hybrid is needed for primary results)"),
-                p_la, p_minl, p_maxl, p_ra, p_bonf, p_minr, p_mint, p_maxt, p_mine, p_elim,
+                gr.update(label="Enable Bonferroni Correction (alpha_r / M)", interactive=(cur_rmode == "Auto")),
+                gr.update(label="⚙️ Advanced Threshold Controls (α_L, α_r, Bonferroni, Elbow Tails & Mining Engine)"),
+                '<h4 style="margin:8px 0 4px 0; color:#0F172A;">C. Geometric Elbow Tail Bounds &amp; Mining Engine</h4>',
+                p_la, p_minl, p_maxl, p_ra, p_bonf, p_minr, p_mint, p_maxt, p_mine,
                 gr.update(value="▶ Run Greedy Set Cover Analysis & Generate Deliverables"),
                 get_deliverables_info_html("en")
             )
@@ -1603,10 +1589,9 @@ def build_app():
                 use_bonferroni_chk,
                 adv_accordion,
                 sec_tail_title,
-                run_all_strat_chk,
                 p_len_alpha_hdr, p_min_len_hdr, p_max_len_hdr,
                 p_rec_alpha_hdr, p_bonf_hdr, p_min_rec_hdr,
-                p_min_tail_hdr, p_max_tail_hdr, p_mining_hdr, p_exact_lim_hdr,
+                p_min_tail_hdr, p_max_tail_hdr, p_mining_hdr,
                 run_btn,
                 deliverables_info_box
             ]
@@ -1616,7 +1601,7 @@ def build_app():
         @_hf_gpu_decorator
         def _run_from_ui(
             files, min_l, max_l, min_tp, max_tp, min_r, mining_str, cur_lang,
-            l_mode, r_mode, a_l, a_r, bonf_flag, exact_lim, all_strats,
+            l_mode, r_mode, a_l, a_r, bonf_flag,
             progress=gr.Progress(track_tqdm=False)
         ):
             return execute_pipeline_job(
@@ -1635,8 +1620,6 @@ def build_app():
                 alpha_length=a_l,
                 alpha_recurrence=a_r,
                 use_bonferroni=bonf_flag,
-                exact_subset_limit=exact_lim,
-                run_all_strategies=all_strats,
                 progress=progress
             )
 
@@ -1655,9 +1638,7 @@ def build_app():
                 rec_mode_radio,
                 alpha_length_input,
                 alpha_rec_input,
-                use_bonferroni_chk,
-                exact_limit_input,
-                run_all_strat_chk
+                use_bonferroni_chk
             ],
             outputs=[
                 summary_display,

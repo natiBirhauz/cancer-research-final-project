@@ -327,7 +327,7 @@ def tuple_to_str(d_or_tuple, max_items=None):
     return " | ".join(f"{p}({'+' if s == 1 else '-'})" for p, s in items)
 
 
-def match_es_g(es_dict, g_signs, g_prots, min_overlap=None):
+def match_es_g(es_dict, g_signs, g_prots):
     """
     Strict Full-ES Exact Containment Check with Zero Sign Contradictions.
     An ES matches a G-vector IF AND ONLY IF EVERY feature in `es_dict` is present
@@ -619,7 +619,7 @@ def _read_active_g_nums_from_tail_header(tail_source):
 
 
 def parse_split_gl_sample(g_source, l_source, sample_name, active_g_nums=None,
-                          min_tail_pct=0.5, max_tail_pct=20.0, threshold=0.05):
+                          min_tail_pct=0.5, max_tail_pct=20.0):
     """
     Parses paired separate G.xlsx + L.xlsx files from an ROI folder, extracts tails
     via the automatic geometric elbow algorithm (`tail_proteins`), and computes true
@@ -702,7 +702,7 @@ def parse_split_gl_sample(g_source, l_source, sample_name, active_g_nums=None,
     for g_num in g_nums:
         vals = G_full[:, g_num]
         signs, magnitudes = _extract_tails_for_vector(
-            prots, vals, min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct, fallback_threshold=threshold
+            prots, vals, min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct
         )
         w = float(l_energies[g_num] / dev_energy) if (l_energies is not None and dev_energy > 0) else (1.0 / len(g_nums) if g_nums else 0.0)
         sample_g_vectors.append({
@@ -730,8 +730,7 @@ def parse_split_gl_sample(g_source, l_source, sample_name, active_g_nums=None,
     return sample_info, sample_g_vectors
 
 
-def parse_excel_sample(file_path, sample_name, threshold=0.05, min_overlap=2,
-                       min_tail_pct=0.5, max_tail_pct=20.0):
+def parse_excel_sample(file_path, sample_name, min_tail_pct=0.5, max_tail_pct=20.0):
     """
     Parses a single Excel file (or BytesIO stream) containing either:
     1. 'Gvalues' and 'Lambavalues' sheets (Surprisal Analysis Matrix -> automatic geometric elbow tails)
@@ -803,7 +802,7 @@ def parse_excel_sample(file_path, sample_name, threshold=0.05, min_overlap=2,
         for g_num in range(1, n_comps):
             vals = G_full[:, g_num]
             signs, magnitudes = _extract_tails_for_vector(
-                prots, vals, min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct, fallback_threshold=threshold
+                prots, vals, min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct
             )
             w = float(l_energies[g_num] / dev_energy) if dev_energy > 0 else 0.0
             sample_g_vectors.append({
@@ -841,7 +840,7 @@ def parse_excel_sample(file_path, sample_name, threshold=0.05, min_overlap=2,
                 file_path.seek(0)
             return parse_split_gl_sample(
                 file_path, None, sample_name,
-                min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct, threshold=threshold
+                min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct
             )
 
     g_nums = sorted(set(int(re.search(r'G(\d+)', str(c)).group(1)) for c in g_cols))
@@ -870,7 +869,7 @@ def parse_excel_sample(file_path, sample_name, threshold=0.05, min_overlap=2,
                                 mag = None
                         magnitudes[p] = mag if mag is not None else (1.0 + (total_in_col - rank_idx) / total_in_col)
                         all_prots.add(p)
-        if len(signs) >= max(1, min_overlap):
+        if len(signs) >= 1:
             sample_g_vectors.append({
                 'gkey': f"{sample_name}_G{n}",
                 'roi': sample_name,
@@ -896,8 +895,7 @@ def parse_excel_sample(file_path, sample_name, threshold=0.05, min_overlap=2,
     return sample_info, sample_g_vectors
 
 
-def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_overlap=2,
-                     min_tail_pct=0.5, max_tail_pct=20.0):
+def ingest_user_data(file_paths=None, folder_path=None, min_tail_pct=0.5, max_tail_pct=20.0):
     """
     Ingests user-supplied Excel files, ZIP archives, or directories.
     - Uses ultra-fast XML pre-screening (_classify_xlsx_fast) to skip non-SA Excel
@@ -939,7 +937,7 @@ def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_over
         sample_name = _derive_sample_name(rel_path, all_roi_info)
         try:
             s_info, s_g_vecs = parse_excel_sample(
-                source_obj, sample_name, threshold=threshold, min_overlap=min_overlap,
+                source_obj, sample_name,
                 min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct
             )
             _register_sample(sample_name, s_info, s_g_vecs)
@@ -984,7 +982,7 @@ def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_over
                                 s_info, s_g_vecs = parse_split_gl_sample(
                                     io.BytesIO(zf.read(g_info)), io.BytesIO(zf.read(l_info)),
                                     sample_name, active_g_nums=active_nums,
-                                    min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct, threshold=threshold
+                                    min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct
                                 )
                                 _register_sample(sample_name, s_info, s_g_vecs)
                             except Exception as e:
@@ -1027,7 +1025,7 @@ def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_over
                 try:
                     s_info, s_g_vecs = parse_split_gl_sample(
                         g_path, l_path, sample_name, active_g_nums=active_nums,
-                        min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct, threshold=threshold
+                        min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct
                     )
                     _register_sample(sample_name, s_info, s_g_vecs)
                 except Exception as e:
@@ -1066,7 +1064,6 @@ def ingest_user_data(file_paths=None, folder_path=None, threshold=0.05, min_over
 
 def inspect_user_data(
     file_paths=None,
-    threshold=0.05,
     min_tail_pct=0.5,
     max_tail_pct=20.0,
     alpha=0.05,
@@ -1081,7 +1078,7 @@ def inspect_user_data(
     and estimated runtime.
     """
     roi_info, g_data = ingest_user_data(
-        file_paths=file_paths, threshold=threshold, min_overlap=1,
+        file_paths=file_paths,
         min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct
     )
     num_datasets = len(roi_info)
@@ -1203,8 +1200,6 @@ def mine_candidate_signatures(
     g_data,
     min_es_length=3,
     max_es_length=8,
-    min_overlap=None,
-    min_g_recurrence=2,
     mining_mode="Auto",
     exact_subset_limit=3500000
 ):
@@ -1662,10 +1657,7 @@ def run_user_pipeline(
     folder_path=None,
     min_es_length=3,
     max_es_length=8,
-    threshold=0.05,
-    min_overlap=2,
     min_g_recurrence=2,
-    strategy='Hybrid',
     mining_mode='Auto',
     min_tail_pct=0.5,
     max_tail_pct=20.0,
@@ -1714,7 +1706,6 @@ def run_user_pipeline(
     min_es_length = max(2, int(min_es_length))
     max_es_length = max(min_es_length, int(max_es_length))
     min_g_recurrence = max(1, int(min_g_recurrence))
-    min_overlap = max(2, int(min_overlap))
     min_tail_pct = max(0.1, float(min_tail_pct))
     max_tail_pct = max(min_tail_pct, min(50.0, float(max_tail_pct)))
 
@@ -1723,8 +1714,6 @@ def run_user_pipeline(
     roi_info, g_data = ingest_user_data(
         file_paths=file_paths,
         folder_path=folder_path,
-        threshold=threshold,
-        min_overlap=min_overlap,
         min_tail_pct=min_tail_pct,
         max_tail_pct=max_tail_pct
     )
@@ -1784,8 +1773,6 @@ def run_user_pipeline(
         g_data=g_data,
         min_es_length=min_es_length,
         max_es_length=max_es_length,
-        min_overlap=min_overlap,
-        min_g_recurrence=1,
         mining_mode=mining_mode,
         exact_subset_limit=exact_subset_limit
     )
@@ -2459,7 +2446,6 @@ def run_user_pipeline(
             'exact_subset_limit': exact_subset_limit,
             'min_es_length': min_es_length,
             'max_es_length': max_es_length,
-            'threshold': threshold,
             'min_tail_pct': min_tail_pct,
             'max_tail_pct': max_tail_pct,
             'min_g_recurrence': eff_min_recurrence if eff_min_recurrence <= total_rois else f"None (>{total_rois})"
