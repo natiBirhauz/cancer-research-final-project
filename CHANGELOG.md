@@ -6,6 +6,13 @@
 
 ## גרסאות הקוד (Git Tags & Commits)
 
+### `v4.5.5-modular-renderer-and-repo-polish` — 2026-12-18
+- **מטרה:** הפרדת שכבת הרינדור הוויזואלי למודול ייעודי, ניקוי פרמטרים ודפי פלט בממשק, סידור מלא של מבנה הפרויקט וליטוש ה-GitHub README.
+- **שינויים עיקריים (`report_renderer.py`, `pipeline_engine.py`, `web_gui.py`, `test_gui_execution.py`, `README.md`, `.gitignore`):**
+  1. **מודול רינדור עצמאי (`report_renderer.py`):** פיצול יצירת הגרפים (SVG ידידותי להדפסת שחור-לבן עם מילוי מקווקו), מפת החום 1-ל-1 והדוח הוויזואלי `Analysis_Summary_Report.html` מתוך `pipeline_engine.py` למודול נפרד ונקי.
+  2. **שיפורי ממשק ופלט (`web_gui.py`):** ניתוב תיקיות הרצה זמניות ל-`temp_gui_runs/` במקום `Docs/`, תמיכה בהצגת הרחבות חתימות ארוכות (`Longer_Extensions`), ושמירת תאימות מלאה עם `test_gui_execution.py`.
+  3. **ליטוש מאגר ה-GitHub (`README.md`, `.gitignore`, `Docs/`):** הסרת כותרת ה-YAML frontmatter של Hugging Face מ-`main` (שגרמה לטבלה מיותרת בראש דף GitHub), הסרת אמוג'ים, הסרת 6 צילומי מסך מיושנים מגרסה v3.x (`Docs/screenshots/`), ותיעוד מלא של מבנה הפרויקט.
+
 ### `v4.5-final-streamlined-gui` — 2026-12-18
 - **מטרה:** ליטוש סופי של הקוד וממשק המשתמש — הסרת פרמטרים מתים ופקדים טכניים מיותרים, השבתה דינמית של שדות לא פעילים במצב ידני, והסבר מלא על כל ערך מומלץ בכל חלונית `ⓘ`.
 - **שינויים עיקריים (`pipeline_engine.py`, `web_gui.py`, `test_gui_execution.py`):**

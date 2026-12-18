@@ -19,33 +19,32 @@ Capabilities:
    - High-Dimensional Sign-Consistent Pairwise/Cluster Intersection Mining for
      large omics/transcriptomic datasets (up to 20,000+ genes and sequence lengths 1,000+).
 3. Multi-Objective Greedy Set Cover & Single-Cell/Sample R² Reconstruction.
-4. Streamlined Deliverables & Visual HTML Summary Report:
+4. Streamlined Deliverables & Visual HTML Summary Report (rendered via report_renderer.py):
    - Optimal_ES_Result.xlsx (5 focused, non-redundant sheets)
    - Analysis_Summary_Report.html (Standalone visual report with charts, heatmap & tables)
-   - Anchor_Strategies_Comparison.xlsx (Overview benchmark of 5 greedy anchor strategies)
-   - ES_Combinations.csv (Filtered recurring candidate combinations, 2+ Gs)
+   - ES_Combinations.csv (Filtered recurring candidate combinations)
    - Deliverables_Bundle.zip (Consolidated archive)
 """
 
 import os
 import io
 import re
-import glob
 import time
 import math
 import heapq
-import html
 import zipfile
-import tempfile
-import shutil
 import xml.etree.ElementTree as ET
 from collections import defaultdict
 from itertools import combinations
 import numpy as np
 import pandas as pd
 import openpyxl
-from openpyxl.styles import Font, PatternFill, Alignment, Border, Side
-from openpyxl.utils import get_column_letter
+
+from report_renderer import (
+    generate_es_bar_chart_svg,
+    generate_conflict_free_heatmap_html,
+    generate_html_summary_report,
+)
 
 
 def get_max_distance_point(x, y):
@@ -618,16 +617,11 @@ def _read_active_g_nums_from_tail_header(tail_source):
                 pass
 
 
-def parse_split_gl_sample(g_source, l_source, sample_name, active_g_nums=None,
-                          min_tail_pct=0.5, max_tail_pct=20.0):
+def _parse_g_dataframe(raw_g):
     """
-    Parses paired separate G.xlsx + L.xlsx files from an ROI folder, extracts tails
-    via the automatic geometric elbow algorithm (`tail_proteins`), and computes true
-    variance weights w(g) and R² baseline.
+    Shared parser for a raw (header=None) G-matrix DataFrame.
+    Locates the G0/G1/... header row and feature-name column and returns (prots, G_full, n_comps).
     """
-    if hasattr(g_source, 'seek'):
-        g_source.seek(0)
-    raw_g = pd.read_excel(g_source, header=None)
     h_idx = 0
     for r in range(min(10, raw_g.shape[0])):
         row = [str(x).strip() for x in raw_g.iloc[r].tolist()]
@@ -658,6 +652,49 @@ def parse_split_gl_sample(g_source, l_source, sample_name, active_g_nums=None,
         g_key = f"G{i}"
         if g_key in g_cols:
             G_full[:, i] = pd.to_numeric(df_g_data[g_cols[g_key]], errors='coerce').fillna(0.0).values
+
+    return prots, G_full, n_comps
+
+
+def _build_sample_g_vectors(sample_name, prots, G_full, g_nums, l_energies, dev_energy,
+                            min_tail_pct=0.5, max_tail_pct=20.0):
+    """
+    Shared builder extracting Geometric Elbow tails and normalized variance weights for each active G-vector.
+    """
+    sample_g_vectors = []
+    for g_num in g_nums:
+        vals = G_full[:, g_num]
+        signs, magnitudes = _extract_tails_for_vector(
+            prots, vals, min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct
+        )
+        if l_energies is not None and dev_energy > 0:
+            w = float(l_energies[g_num] / dev_energy)
+        else:
+            w = (1.0 / len(g_nums)) if g_nums else 0.0
+        sample_g_vectors.append({
+            'gkey': f"{sample_name}_G{g_num}",
+            'roi': sample_name,
+            'g_num': g_num,
+            'signs': signs,
+            'magnitudes': magnitudes,
+            'prots': set(signs.keys()),
+            'count': len(signs),
+            'weight': w
+        })
+    return sample_g_vectors
+
+
+def parse_split_gl_sample(g_source, l_source, sample_name, active_g_nums=None,
+                          min_tail_pct=0.5, max_tail_pct=20.0):
+    """
+    Parses paired separate G.xlsx + L.xlsx files from an ROI folder, extracts tails
+    via the automatic geometric elbow algorithm (`tail_proteins`), and computes true
+    variance weights w(g) and R² baseline.
+    """
+    if hasattr(g_source, 'seek'):
+        g_source.seek(0)
+    raw_g = pd.read_excel(g_source, header=None)
+    prots, G_full, n_comps = _parse_g_dataframe(raw_g)
 
     L_full = None
     X_log = None
@@ -698,23 +735,10 @@ def parse_split_gl_sample(g_source, l_source, sample_name, active_g_nums=None,
     else:
         dev_energy = 1.0
 
-    sample_g_vectors = []
-    for g_num in g_nums:
-        vals = G_full[:, g_num]
-        signs, magnitudes = _extract_tails_for_vector(
-            prots, vals, min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct
-        )
-        w = float(l_energies[g_num] / dev_energy) if (l_energies is not None and dev_energy > 0) else (1.0 / len(g_nums) if g_nums else 0.0)
-        sample_g_vectors.append({
-            'gkey': f"{sample_name}_G{g_num}",
-            'roi': sample_name,
-            'g_num': g_num,
-            'signs': signs,
-            'magnitudes': magnitudes,
-            'prots': set(signs.keys()),
-            'count': len(signs),
-            'weight': w
-        })
+    sample_g_vectors = _build_sample_g_vectors(
+        sample_name, prots, G_full, g_nums, l_energies, dev_energy,
+        min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct
+    )
 
     sample_info = {
         'roi_id': sample_name,
@@ -751,41 +775,7 @@ def parse_excel_sample(file_path, sample_name, min_tail_pct=0.5, max_tail_pct=20
         l_sheet = [s for s in xl.sheet_names if 'lambavalue' in s.lower() or s.lower() == 'l' or 'lambda' in s.lower()][0]
 
         raw_g = xl.parse(g_sheet, header=None)
-        h_idx = None
-        for r in range(min(10, raw_g.shape[0])):
-            row = [str(x).strip() for x in raw_g.iloc[r].tolist()]
-            if any(re.match(r'^G\d+$', x) for x in row):
-                h_idx = r
-                break
-        if h_idx is None:
-            h_idx = 0
-
-        # Find feature (protein/gene) marker column
-        prot_col = None
-        for c in range(raw_g.shape[1]):
-            col_vals = [str(x).strip().upper() for x in raw_g.iloc[h_idx+1:, c].dropna()]
-            if any(len(v) > 1 and not v.replace('.', '', 1).replace('-', '', 1).replace('E', '', 1).isdigit() for v in col_vals[:50]):
-                prot_col = c
-                break
-        if prot_col is None:
-            prot_col = 0
-
-        df_g_data = raw_g.iloc[h_idx+1:, :].copy()
-        prots = [p for p in df_g_data[prot_col].astype(str).str.strip().str.upper().tolist() if p and p != 'NAN']
-        df_g_data = df_g_data.iloc[:len(prots), :]
-
-        g_cols = {}
-        for c in range(raw_g.shape[1]):
-            hdr = str(raw_g.iloc[h_idx, c]).strip()
-            if re.match(r'^G\d+$', hdr):
-                g_cols[hdr] = c
-
-        n_comps = len(g_cols)
-        G_full = np.zeros((len(prots), n_comps))
-        for i in range(n_comps):
-            g_key = f"G{i}"
-            if g_key in g_cols:
-                G_full[:, i] = pd.to_numeric(df_g_data[g_cols[g_key]], errors='coerce').fillna(0.0).values
+        prots, G_full, n_comps = _parse_g_dataframe(raw_g)
 
         raw_l = xl.parse(l_sheet)
         l_cols = [c for c in raw_l.columns if re.match(r'^L\d+$', str(c).strip())]
@@ -798,23 +788,10 @@ def parse_excel_sample(file_path, sample_name, min_tail_pct=0.5, max_tail_pct=20
         l_energies = np.sum(L_full ** 2, axis=0)
         dev_energy = float(np.sum(l_energies[1:])) if len(l_energies) > 1 else 1.0
 
-        sample_g_vectors = []
-        for g_num in range(1, n_comps):
-            vals = G_full[:, g_num]
-            signs, magnitudes = _extract_tails_for_vector(
-                prots, vals, min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct
-            )
-            w = float(l_energies[g_num] / dev_energy) if dev_energy > 0 else 0.0
-            sample_g_vectors.append({
-                'gkey': f"{sample_name}_G{g_num}",
-                'roi': sample_name,
-                'g_num': g_num,
-                'signs': signs,
-                'magnitudes': magnitudes,
-                'prots': set(signs.keys()),
-                'count': len(signs),
-                'weight': w
-            })
+        sample_g_vectors = _build_sample_g_vectors(
+            sample_name, prots, G_full, list(range(1, n_comps)), l_energies, dev_energy,
+            min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct
+        )
 
         sample_info = {
             'roi_id': sample_name,
@@ -945,6 +922,40 @@ def ingest_user_data(file_paths=None, folder_path=None, min_tail_pct=0.5, max_ta
             skipped_invalid += 1
             print(f"Warning: Failed parsing file {rel_path}: {e}")
 
+    def _ingest_folder_entries(fmap, dir_label, open_entry, get_rel):
+        """Unified ingestion for one directory (either inside a ZIP archive or on disk)."""
+        nonlocal skipped_invalid
+        if 'g.xlsx' in fmap and 'l.xlsx' in fmap:
+            active_nums = None
+            if 'tail_proteins.xlsx' in fmap:
+                active_nums = _read_active_g_nums_from_tail_header(open_entry(fmap['tail_proteins.xlsx']))
+            sample_name = _derive_sample_name(get_rel(fmap['g.xlsx']), all_roi_info)
+            try:
+                s_info, s_g_vecs = parse_split_gl_sample(
+                    open_entry(fmap['g.xlsx']), open_entry(fmap['l.xlsx']),
+                    sample_name, active_g_nums=active_nums,
+                    min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct
+                )
+                _register_sample(sample_name, s_info, s_g_vecs)
+            except Exception as e:
+                skipped_invalid += 1
+                print(f"Warning: Failed parsing paired G/L in {dir_label}: {e}")
+            skipped_invalid += max(0, len(fmap) - 2)
+            return
+
+        has_canonical_tail = 'tail_proteins.xlsx' in fmap
+        for fn_low in sorted(fmap.keys()):
+            if _is_redundant_aux_tail(fn_low, has_canonical_tail):
+                skipped_invalid += 1
+                continue
+            entry = fmap[fn_low]
+            rel_name = get_rel(entry)
+            try:
+                _process_source(open_entry(entry), rel_name, is_xlsx=fn_low.endswith('.xlsx'))
+            except Exception as e:
+                skipped_invalid += 1
+                print(f"Warning: Failed reading {rel_name}: {e}")
+
     found_any_excel = False
 
     if file_paths:
@@ -966,83 +977,35 @@ def ingest_user_data(file_paths=None, folder_path=None, min_tail_pct=0.5, max_ta
                         if fname.lower().endswith(('.xlsx', '.xls')):
                             found_any_excel = True
                             mdir = os.path.dirname(mname)
-                            dir_members[mdir][fname.lower()] = (mname, fname, info)
+                            dir_members[mdir][fname.lower()] = (mname, info)
 
                     for mdir in sorted(dir_members.keys()):
-                        fmap = dir_members[mdir]
-                        # Paired G.xlsx + L.xlsx in same ROI folder -> geometric elbow + real R²
-                        if 'g.xlsx' in fmap and 'l.xlsx' in fmap:
-                            g_mname, _, g_info = fmap['g.xlsx']
-                            _, _, l_info = fmap['l.xlsx']
-                            active_nums = None
-                            if 'tail_proteins.xlsx' in fmap:
-                                active_nums = _read_active_g_nums_from_tail_header(io.BytesIO(zf.read(fmap['tail_proteins.xlsx'][2])))
-                            sample_name = _derive_sample_name(g_mname, all_roi_info)
-                            try:
-                                s_info, s_g_vecs = parse_split_gl_sample(
-                                    io.BytesIO(zf.read(g_info)), io.BytesIO(zf.read(l_info)),
-                                    sample_name, active_g_nums=active_nums,
-                                    min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct
-                                )
-                                _register_sample(sample_name, s_info, s_g_vecs)
-                            except Exception as e:
-                                skipped_invalid += 1
-                                print(f"Warning: Failed parsing paired G/L in {mdir}: {e}")
-                            skipped_invalid += max(0, len(fmap) - 2)
-                            continue
-
-                        has_canonical_tail = 'tail_proteins.xlsx' in fmap
-                        for fn_low in sorted(fmap.keys()):
-                            mname, fname, info = fmap[fn_low]
-                            if _is_redundant_aux_tail(fn_low, has_canonical_tail):
-                                skipped_invalid += 1
-                                continue
-                            is_xlsx = fn_low.endswith('.xlsx')
-                            try:
-                                buf = io.BytesIO(zf.read(info))
-                                _process_source(buf, mname, is_xlsx=is_xlsx)
-                            except Exception as e:
-                                skipped_invalid += 1
-                                print(f"Warning: Failed reading ZIP member {mname}: {e}")
+                        _ingest_folder_entries(
+                            dir_members[mdir],
+                            mdir,
+                            open_entry=lambda ent, _zf=zf: io.BytesIO(_zf.read(ent[1])),
+                            get_rel=lambda ent: ent[0],
+                        )
             elif fp.lower().endswith(('.xlsx', '.xls')) and not os.path.basename(fp).startswith('~$'):
                 found_any_excel = True
                 _process_source(fp, os.path.basename(fp), is_xlsx=fp.lower().endswith('.xlsx'))
 
     if folder_path and os.path.isdir(folder_path):
         for root, _, files in os.walk(folder_path):
-            fmap = {f.lower(): f for f in files if not f.startswith('~$') and not f.startswith('.') and f.lower().endswith(('.xlsx', '.xls'))}
+            fmap = {
+                f.lower(): os.path.join(root, f)
+                for f in files
+                if not f.startswith('~$') and not f.startswith('.') and f.lower().endswith(('.xlsx', '.xls'))
+            }
             if not fmap:
                 continue
             found_any_excel = True
-            if 'g.xlsx' in fmap and 'l.xlsx' in fmap:
-                g_path = os.path.join(root, fmap['g.xlsx'])
-                l_path = os.path.join(root, fmap['l.xlsx'])
-                active_nums = None
-                if 'tail_proteins.xlsx' in fmap:
-                    active_nums = _read_active_g_nums_from_tail_header(os.path.join(root, fmap['tail_proteins.xlsx']))
-                rel = os.path.relpath(g_path, folder_path)
-                sample_name = _derive_sample_name(rel, all_roi_info)
-                try:
-                    s_info, s_g_vecs = parse_split_gl_sample(
-                        g_path, l_path, sample_name, active_g_nums=active_nums,
-                        min_tail_pct=min_tail_pct, max_tail_pct=max_tail_pct
-                    )
-                    _register_sample(sample_name, s_info, s_g_vecs)
-                except Exception as e:
-                    skipped_invalid += 1
-                    print(f"Warning: Failed parsing paired G/L in {root}: {e}")
-                skipped_invalid += max(0, len(fmap) - 2)
-                continue
-
-            has_canonical_tail = 'tail_proteins.xlsx' in fmap
-            for fn_low in sorted(fmap.keys()):
-                f = fmap[fn_low]
-                if _is_redundant_aux_tail(fn_low, has_canonical_tail):
-                    skipped_invalid += 1
-                    continue
-                fpath = os.path.join(root, f)
-                rel = os.path.relpath(fpath, folder_path)
-                _process_source(fpath, rel, is_xlsx=fn_low.endswith('.xlsx'))
+            _ingest_folder_entries(
+                fmap,
+                root,
+                open_entry=lambda fpath: fpath,
+                get_rel=lambda fpath: os.path.relpath(fpath, folder_path),
+            )
 
     if not found_any_excel:
         raise ValueError("No valid Excel spreadsheet files (.xlsx / .xls) found in the uploaded input.")
@@ -1332,326 +1295,6 @@ def mine_candidate_signatures(
     return seen_combos, mode_desc
 
 
-def generate_es_bar_chart_svg(df_es, lang='en'):
-    """
-    Generates a clean, responsive SVG Bar + Cumulative Line chart for Optimal_ES_SetCover.
-    """
-    if df_es is None or df_es.empty:
-        return ""
-
-    rows = df_es.to_dict('records')
-    n = len(rows)
-    chart_w = max(680, min(1150, 120 + n * 44))
-    chart_h = 340
-    pad_l, pad_r, pad_t, pad_b = 58, 58, 42, 76
-    plot_w = chart_w - pad_l - pad_r
-    plot_h = chart_h - pad_t - pad_b
-
-    max_g = max((int(r['New_Gs_Covered']) for r in rows), default=1)
-    max_g = max(max_g, 1)
-
-    title = "Selected ES Signatures: G-Vectors Covered, Length & Cumulative Coverage (%)" if lang == 'en' else "חתימות ה-ES שנבחרו: וקטורי G שכוסו, אורך החתימה וכיסוי מצטבר (%)"
-    leg_dir = "Direct Match (+)" if lang == 'en' else "התאמה ישרה (+)"
-    leg_inv = "Inverse Match (-)" if lang == 'en' else "התאמה הפוכה (-)"
-    leg_cum = "Cumulative Coverage (%)" if lang == 'en' else "כיסוי מצטבר (%)"
-    leg_len = "L = Signature Length" if lang == 'en' else "L = אורך החתימה"
-
-    svg = [
-        f'<div style="overflow-x:auto; background:#FFFFFF; border:1px solid #CBD5E1; border-radius:8px; padding:12px; margin:10px 0;">',
-        f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 {chart_w} {chart_h}" width="100%" style="max-height:360px; font-family:-apple-system,BlinkMacSystemFont,Segoe UI,Roboto,sans-serif;">',
-        f'<text x="{chart_w/2}" y="22" text-anchor="middle" font-size="13.5" font-weight="bold" fill="#0F172A">{html.escape(title)}</text>'
-    ]
-
-    # Grid lines
-    for i in range(5):
-        frac = i / 4.0
-        y = pad_t + plot_h - frac * plot_h
-        g_val = int(round(frac * max_g))
-        pct_val = int(round(frac * 100))
-        svg.append(f'<line x1="{pad_l}" y1="{y:.1f}" x2="{pad_l + plot_w}" y2="{y:.1f}" stroke="#E2E8F0" stroke-dasharray="3,3" stroke-width="1"/>')
-        svg.append(f'<text x="{pad_l - 8}" y="{y + 4:.1f}" text-anchor="end" font-size="10" fill="#334155">{g_val}</text>')
-        svg.append(f'<text x="{pad_l + plot_w + 8}" y="{y + 4:.1f}" text-anchor="start" font-size="10" fill="#0284C7">{pct_val}%</text>')
-
-    # Axes labels
-    svg.append(f'<line x1="{pad_l}" y1="{pad_t}" x2="{pad_l}" y2="{pad_t + plot_h}" stroke="#475569" stroke-width="1.5"/>')
-    svg.append(f'<line x1="{pad_l}" y1="{pad_t + plot_h}" x2="{pad_l + plot_w}" y2="{pad_t + plot_h}" stroke="#475569" stroke-width="1.5"/>')
-    svg.append(f'<line x1="{pad_l + plot_w}" y1="{pad_t}" x2="{pad_l + plot_w}" y2="{pad_t + plot_h}" stroke="#0284C7" stroke-width="1.5"/>')
-
-    step_w = plot_w / max(n, 1)
-    bar_w = max(10, min(28, step_w * 0.62))
-
-    pts = []
-    for idx, r in enumerate(rows):
-        cx = pad_l + (idx + 0.5) * step_w
-        d_cnt = int(r['Direct (+)'])
-        i_cnt = int(r['Inverse (-)'])
-        tot_cnt = d_cnt + i_cnt
-        seq_len = int(r['Length'])
-        cov_str = str(r['Coverage_%']).replace('%', '').strip()
-        cov_pct = float(cov_str) if cov_str else 0.0
-
-        h_tot = (tot_cnt / max_g) * plot_h
-        h_d = (d_cnt / max_g) * plot_h
-        h_i = (i_cnt / max_g) * plot_h
-
-        y_d = pad_t + plot_h - h_d
-        y_i = y_d - h_i
-
-        es_lbl = html.escape(str(r['ES_ID']))
-        seq_tip = html.escape(str(r['Exact_Sign_Sequence'])[:120])
-
-        # Stacked bars: Direct (+) in deep blue, Inverse (-) in coral red
-        if d_cnt > 0:
-            svg.append(f'<rect x="{cx - bar_w/2:.1f}" y="{y_d:.1f}" width="{bar_w:.1f}" height="{max(1.0, h_d):.1f}" fill="#2563EB" rx="2"><title>{es_lbl}: {d_cnt} Direct (+) | L={seq_len} | {seq_tip}</title></rect>')
-        if i_cnt > 0:
-            svg.append(f'<rect x="{cx - bar_w/2:.1f}" y="{y_i:.1f}" width="{bar_w:.1f}" height="{max(1.0, h_i):.1f}" fill="#DC2626" rx="2"><title>{es_lbl}: {i_cnt} Inverse (-) | L={seq_len} | {seq_tip}</title></rect>')
-
-        # Top value label & length badge
-        top_y = pad_t + plot_h - h_tot - 5
-        svg.append(f'<text x="{cx:.1f}" y="{max(pad_t + 8, top_y):.1f}" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#0F172A">{tot_cnt}</text>')
-
-        # X-axis ES_ID and Length badge
-        svg.append(f'<text x="{cx:.1f}" y="{pad_t + plot_h + 15}" text-anchor="middle" font-size="9.5" font-weight="bold" fill="#0F172A">{es_lbl}</text>')
-        svg.append(f'<text x="{cx:.1f}" y="{pad_t + plot_h + 28}" text-anchor="middle" font-size="8.5" fill="#475569">L={seq_len}</text>')
-
-        # Cumulative coverage point
-        cy_pct = pad_t + plot_h - (cov_pct / 100.0) * plot_h
-        pts.append((cx, cy_pct, cov_pct, es_lbl))
-
-    # Draw cumulative coverage polyline
-    if len(pts) > 1:
-        poly_str = " ".join(f"{x:.1f},{y:.1f}" for x, y, _, _ in pts)
-        svg.append(f'<polyline fill="none" stroke="#0284C7" stroke-width="2.2" points="{poly_str}"/>')
-    for x, y, pct, lbl in pts:
-        svg.append(f'<circle cx="{x:.1f}" cy="{y:.1f}" r="3.5" fill="#FFFFFF" stroke="#0284C7" stroke-width="2"><title>{lbl}: {pct:.1f}% Cumulative Coverage</title></circle>')
-
-    # Legend at bottom
-    leg_y = chart_h - 14
-    svg.append(f'<rect x="{pad_l}" y="{leg_y - 9}" width="11" height="11" fill="#2563EB" rx="2"/>')
-    svg.append(f'<text x="{pad_l + 15}" y="{leg_y}" font-size="10" fill="#0F172A">{html.escape(leg_dir)}</text>')
-
-    svg.append(f'<rect x="{pad_l + 145}" y="{leg_y - 9}" width="11" height="11" fill="#DC2626" rx="2"/>')
-    svg.append(f'<text x="{pad_l + 160}" y="{leg_y}" font-size="10" fill="#0F172A">{html.escape(leg_inv)}</text>')
-
-    svg.append(f'<circle cx="{pad_l + 300}" cy="{leg_y - 4}" r="4" fill="#FFFFFF" stroke="#0284C7" stroke-width="2"/>')
-    svg.append(f'<text x="{pad_l + 310}" y="{leg_y}" font-size="10" fill="#0284C7" font-weight="bold">{html.escape(leg_cum)}</text>')
-
-    svg.append(f'<text x="{pad_l + 495}" y="{leg_y}" font-size="10" fill="#475569">{html.escape(leg_len)}</text>')
-
-    svg.append('</svg></div>')
-    return "\n".join(svg)
-
-
-def generate_conflict_free_heatmap_html(df_mat, df_es, lang='en'):
-    """
-    Generates an interactive HTML Heatmap for ES_Conflict_Free_Matrix.
-    Color-codes Direct (+) matches in Blue, Inverse (-) matches in Red/Coral, and empty cells in light gray.
-    """
-    if df_mat is None or df_mat.empty:
-        return ""
-
-    es_seq_map = {}
-    if df_es is not None and not df_es.empty:
-        for _, r in df_es.iterrows():
-            es_seq_map[str(r['ES_ID'])] = f"L={r['Length']} | {r['Exact_Sign_Sequence']}"
-
-    es_cols = [c for c in df_mat.columns if c.startswith('ES_')]
-    title = "ES_Conflict_Free_Matrix Heatmap (Datasets × Selected ES Signatures)" if lang == 'en' else "מפת חום (Heatmap) – מטריצת הקצאה נקייה מסתירות (דאטה-סטים × חתימות ES)"
-    sub = "Blue = Direct Match (+)  |  Red = Inverse Match (-)  |  Hover over any cell to inspect the assigned G-vector & ES signature" if lang == 'en' else "כחול = התאמה ישרה (+)  |  אדום = התאמה הפוכה (-)  |  עבור עם העכבר על כל תא לצפייה בווקטור ה-G ובחתימת ה-ES"
-
-    html_parts = [
-        '<div style="background:#FFFFFF; border:1px solid #CBD5E1; border-radius:8px; padding:12px; margin:10px 0;">',
-        f'<div style="font-weight:bold; font-size:0.98rem; color:#0F172A; margin-bottom:4px;">{html.escape(title)}</div>',
-        f'<div style="font-size:0.82rem; color:#475569; margin-bottom:10px;">{html.escape(sub)}</div>',
-        '<div style="max-height:420px; overflow:auto; border:1px solid #E2E8F0; border-radius:6px;">',
-        '<table style="border-collapse:collapse; width:100%; font-size:0.78rem; text-align:center;">',
-        '<thead style="position:sticky; top:0; background:#F1F5F9; z-index:2;"><tr>',
-        '<th style="padding:6px 10px; border:1px solid #CBD5E1; text-align:left; min-width:120px; background:#F1F5F9; color:#0F172A;">Dataset</th>'
-    ]
-
-    for col in es_cols:
-        tip = html.escape(es_seq_map.get(col, col))
-        html_parts.append(f'<th title="{tip}" style="padding:6px 6px; border:1px solid #CBD5E1; min-width:52px; cursor:help; background:#F1F5F9; color:#0F172A;">{html.escape(col)}</th>')
-    html_parts.append('</tr></thead><tbody>')
-
-    sample_col = 'Dataset' if 'Dataset' in df_mat.columns else df_mat.columns[0]
-    for _, row in df_mat.iterrows():
-        ds_name = str(row[sample_col])
-        html_parts.append(f'<tr><td style="padding:5px 10px; border:1px solid #E2E8F0; text-align:left; font-weight:600; background:#F8FAFC; color:#0F172A; white-space:nowrap;">{html.escape(ds_name)}</td>')
-        for col in es_cols:
-            val = str(row.get(col, '')).strip()
-            seq_info = es_seq_map.get(col, '')
-            if '(+)' in val:
-                bg = '#DBEAFE'
-                fg = '#1E40AF'
-                fw = 'bold'
-                tip = html.escape(f"Dataset: {ds_name} | {col} -> {val} [Direct +] | {seq_info}")
-            elif '(-)' in val:
-                bg = '#FEE2E2'
-                fg = '#991B1B'
-                fw = 'bold'
-                tip = html.escape(f"Dataset: {ds_name} | {col} -> {val} [Inverse -] | {seq_info}")
-            else:
-                bg = '#FFFFFF'
-                fg = '#CBD5E1'
-                fw = 'normal'
-                val = '·'
-                tip = html.escape(f"Dataset: {ds_name} | {col}: Unassigned")
-            html_parts.append(
-                f'<td title="{tip}" style="padding:4px 5px; border:1px solid #E2E8F0; background:{bg}; color:{fg}; font-weight:{fw}; white-space:nowrap;">{html.escape(val)}</td>'
-            )
-        html_parts.append('</tr>')
-
-    html_parts.append('</tbody></table></div></div>')
-    return "\n".join(html_parts)
-
-
-def generate_html_summary_report(output_path, summary, params, df_es, df_mat, df_dataset, df_anc):
-    """
-    Generates a standalone, comprehensive HTML report summarizing the run,
-    execution parameters, metrics, visual charts, heatmap, and core tables.
-    """
-    bar_svg = generate_es_bar_chart_svg(df_es, lang='en')
-    heatmap_html = generate_conflict_free_heatmap_html(df_mat, df_es, lang='en')
-
-    def df_to_styled_html(df, max_rows=200):
-        if df is None or df.empty:
-            return "<p>No data available.</p>"
-        sub_df = df.head(max_rows)
-        return sub_df.to_html(index=False, border=0, classes="report-table")
-
-    def _fmt_r2(val):
-        return f"{val:.4f}" if val is not None else "N/A"
-
-    def _fmt_pct(val):
-        return f"{val}%" if val is not None else "N/A"
-
-    min_tp = params.get('min_tail_pct', 0.5)
-    max_tp = params.get('max_tail_pct', 20.0)
-    param_mode = params.get('param_mode', 'Auto')
-    alpha_val = params.get('alpha', 0.05)
-    max_p_ds_val = summary.get('max_p_ds')
-    bonf_val = summary.get('bonferroni_threshold')
-    stat_note = summary.get('stat_note', '')
-    p_ds_str = f"{max_p_ds_val:.5f}" if max_p_ds_val is not None else "N/A"
-    bonf_str = f"{bonf_val:.2e}" if bonf_val is not None else "N/A"
-    mode_label = f"Auto (Statistical, &alpha;={alpha_val})" if param_mode == "Auto" else "Manual (Custom Range)"
-    stat_note_html = f'<div style="background:#FEF3C7; border:1px solid #F59E0B; color:#92400E; padding:10px 14px; border-radius:6px; margin-bottom:16px; font-size:0.88rem;"><strong>Statistical Notice:</strong> {stat_note}</div>' if stat_note else ""
-    ds_cov = summary.get('datasets_covered', 0)
-    ds_tot = summary['total_samples']
-    ds_cov_pct = summary.get('datasets_covered_pct', 0.0)
-
-    html_doc = f"""<!DOCTYPE html>
-<html lang="en">
-<head>
-<meta charset="UTF-8">
-<title>Surprisal Analysis (SA) – Minimal ES Signatures Summary Report</title>
-<style>
-  body {{
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
-    background: #F8FAFC;
-    color: #0F172A;
-    margin: 0;
-    padding: 28px;
-    line-height: 1.55;
-  }}
-  .container {{
-    max-width: 1240px;
-    margin: 0 auto;
-    background: #FFFFFF;
-    border: 1px solid #CBD5E1;
-    border-radius: 10px;
-    padding: 28px;
-    box-shadow: 0 4px 12px rgba(15, 23, 42, 0.05);
-  }}
-  h1 {{ margin: 0 0 6px 0; font-size: 1.65rem; color: #0F172A; }}
-  h2 {{ margin-top: 28px; font-size: 1.2rem; border-bottom: 2px solid #0F172A; padding-bottom: 6px; color: #0F172A; }}
-  .subtitle {{ color: #475569; font-size: 0.95rem; margin-bottom: 20px; }}
-  .kpi-grid {{
-    display: grid;
-    grid-template-columns: repeat(auto-fit, minmax(155px, 1fr));
-    gap: 12px;
-    margin: 16px 0 24px 0;
-  }}
-  .kpi-card {{
-    border: 1px solid #CBD5E1;
-    border-radius: 8px;
-    padding: 12px;
-    background: #F8FAFC;
-  }}
-  .kpi-label {{ font-size: 0.75rem; text-transform: uppercase; color: #475569; font-weight: 700; }}
-  .kpi-val {{ font-size: 1.45rem; font-weight: 800; color: #0F172A; margin-top: 4px; }}
-  .params-box {{
-    background: #F1F5F9;
-    border: 1px solid #CBD5E1;
-    border-radius: 8px;
-    padding: 12px 16px;
-    font-size: 0.88rem;
-    margin-bottom: 18px;
-  }}
-  .table-wrap {{ overflow-x: auto; margin: 12px 0 24px 0; border: 1px solid #E2E8F0; border-radius: 6px; }}
-  table.report-table {{ width: 100%; border-collapse: collapse; font-size: 0.83rem; text-align: left; }}
-  table.report-table th {{ background: #F1F5F9; color: #0F172A; padding: 8px 10px; border-bottom: 2px solid #CBD5E1; white-space: nowrap; }}
-  table.report-table td {{ padding: 7px 10px; border-bottom: 1px solid #E2E8F0; color: #1E293B; }}
-  table.report-table tr:nth-child(even) {{ background: #F8FAFC; }}
-</style>
-</head>
-<body>
-<div class="container">
-  <h1>Surprisal Analysis (SA) – Minimal Exact Sign Signatures (ES) Report</h1>
-  <div class="subtitle">Automatic Geometric Elbow Tails &bull; Strict 1-to-1 Orthogonal Best-Fit Matching &bull; Representative-Only Coverage, Variance &amp; R²</div>
-
-  <div class="params-box">
-    <strong>Execution Parameters:</strong>
-    Parameter Mode = <code>{mode_label}</code> &bull;
-    Sequence Length = <code>{params['min_es_length']}&ndash;{params['max_es_length']}</code> &bull;
-    Min Dataset Recurrence &ge; <code>{params['min_g_recurrence']}</code> &bull;
-    max P<sub>ds</sub>(L<sub>min</sub>) = <code>{p_ds_str}</code> &bull;
-    Bonferroni &alpha;/M = <code>{bonf_str}</code> &bull;
-    Tail Detection = <code>Geometric Elbow ({min_tp}%&ndash;{max_tp}%)</code> &bull;
-    Representative Rule = <code>Best-Fit to ES (1:1 per Dataset)</code> &bull;
-    Mining Mode = <code>{summary.get('mining_mode', 'Standard')}</code> &bull;
-    Runtime = <code>{summary['duration_sec']}s</code>
-  </div>
-  {stat_note_html}
-
-  <h2>1. Executive Summary Metrics (Representative G-Vectors Only)</h2>
-  <div class="kpi-grid">
-    <div class="kpi-card"><div class="kpi-label">Datasets Covered</div><div class="kpi-val">{ds_cov}/{ds_tot} ({ds_cov_pct}%)</div></div>
-    <div class="kpi-card"><div class="kpi-label">Total G-Vectors</div><div class="kpi-val">{summary['total_g']:,}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Unique Genes/Proteins</div><div class="kpi-val">{summary.get('total_unique_features', 0):,}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Shared Across Datasets</div><div class="kpi-val">{summary.get('shared_all_datasets', 0):,}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Minimal ES Signatures</div><div class="kpi-val">{summary['es_count']}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Representative G Coverage</div><div class="kpi-val">{summary['coverage_pct']}%</div></div>
-    <div class="kpi-card"><div class="kpi-label">Explained Variance</div><div class="kpi-val">{summary['variance_explained_pct']}%</div></div>
-    <div class="kpi-card"><div class="kpi-label">Mean Optimal R²</div><div class="kpi-val">{_fmt_r2(summary['avg_r2_optimal'])}</div></div>
-    <div class="kpi-card"><div class="kpi-label">Compression Loss (ΔR²)</div><div class="kpi-val">{_fmt_r2(summary['avg_delta_r2'])}</div></div>
-    <div class="kpi-card"><div class="kpi-label">High Fidelity Rate</div><div class="kpi-val">{_fmt_pct(summary['high_fidelity_pct'])}</div></div>
-  </div>
-
-  <h2>2. Visual Overview: Selected ES Signatures & Cumulative Coverage</h2>
-  {bar_svg}
-
-  <h2>3. Conflict-Free Allocation Heatmap (Datasets &times; ES Signatures)</h2>
-  {heatmap_html}
-
-  <h2>4. Optimal ES Set Cover Table (Optimal_ES_SetCover)</h2>
-  <div class="table-wrap">{df_to_styled_html(df_es)}</div>
-
-  <h2>5. Unified Per-Dataset Coverage &amp; R² Fidelity (Per_Dataset_Coverage_and_R2)</h2>
-  <div class="table-wrap">{df_to_styled_html(df_dataset)}</div>
-
-  <h2>6. Anchor Strategies Benchmark Overview</h2>
-  <div class="table-wrap">{df_to_styled_html(df_anc)}</div>
-</div>
-</body>
-</html>"""
-
-    with open(output_path, "w", encoding="utf-8") as f:
-        f.write(html_doc)
-    return output_path
-
-
 def run_user_pipeline(
     file_paths=None,
     folder_path=None,
@@ -1676,10 +1319,9 @@ def run_user_pipeline(
     """
     Executes the complete pipeline on user-supplied SA datasets and produces the streamlined deliverables:
     1. Optimal_ES_Result.xlsx (5 focused sheets: Summary, Optimal_ES_SetCover, ES_Conflict_Free_Matrix, Per_Dataset_Coverage_and_R2, Per_G_Coverage_Detail)
-    2. Analysis_Summary_Report.html (Visual HTML summary report)
-    3. Anchor_Strategies_Comparison.xlsx (Overview benchmark sheet)
-    4. ES_Combinations.csv (Recurring candidate signatures in >= eff_min_recurrence distinct datasets)
-    Plus Deliverables_Bundle.zip.
+    2. Analysis_Summary_Report.html (Visual HTML summary report via report_renderer.py)
+    3. ES_Combinations.csv (Recurring candidate signatures in >= r_min(L) distinct datasets)
+    4. Deliverables_Bundle.zip (and optional Anchor_Strategies_Comparison.xlsx only when run_all_strategies=True).
 
     Full Granular Parameter Control:
     - length_mode ('Auto' | 'Manual', defaults to param_mode): Auto derives L_min at alpha_length and L_max = max_tail.
@@ -1835,7 +1477,6 @@ def run_user_pipeline(
     log("Filtering recurring Full-ES Containment modules with Best-Fit 1-to-1 per-dataset grouping...", 0.45)
     g_rois = [g['roi'] for g in g_data]
     g_keys = [g['gkey'] for g in g_data]
-    gkey_to_idx = {g['gkey']: g['g_idx'] for g in g_data}
     combo_records = []
     eligible_modules = []
 
@@ -1843,11 +1484,7 @@ def run_user_pipeline(
         req_r = r_min_by_len.get(len(ct), eff_min_recurrence)
         if len(glist) < req_r:
             continue
-        # Handle integer g_idx (fast path) or legacy string gkey transparently
-        if isinstance(glist[0], int):
-            gidxs = set(glist)
-        else:
-            gidxs = {gkey_to_idx[gk] for gk in glist if gk in gkey_to_idx}
+        gidxs = set(glist)
         if len(gidxs) < req_r:
             continue
         distinct_rois = {g_rois[gi] for gi in gidxs}
@@ -2136,8 +1773,9 @@ def run_user_pipeline(
             lambda m, new_g: sum(g_data[gi]['weight'] for gi in new_g) * np.sqrt(len(new_g))
         ))
     # Winning / Default Strategy: Hybrid Multi-Objective (Variance x Count)
+    hybrid_label = "5. Hybrid Multi-Objective (Variance x Count)" if run_all_strategies else "Hybrid Multi-Objective (Variance x Count)"
     hybrid_res = evaluate_strategy(
-        "5. Hybrid Multi-Objective (Variance x Count)", None,
+        hybrid_label, None,
         lambda m, new_g: sum(g_data[gi]['weight'] for gi in new_g) * np.sqrt(len(new_g))
     )
     strategies_eval.append(hybrid_res)
@@ -2149,25 +1787,27 @@ def run_user_pipeline(
             return "N/A"
         return f"{val}{suffix}" if suffix else val
 
-    # Export streamlined Anchor_Strategies_Comparison.xlsx (Only Overview sheet, no duplicate Strat_5)
-    anchor_xlsx_path = os.path.join(output_dir, "Anchor_Strategies_Comparison.xlsx")
-    wb_anc = openpyxl.Workbook()
-    ws_ov = wb_anc.active
-    ws_ov.title = "Anchor_Strategies_Overview"
-    headers_ov = [
-        'Anchor_Strategy', 'ES_Count', 'Datasets_Covered', 'Covered_Gs', 'Coverage_%',
-        'Variance_%', 'Mean_R2_full', 'Mean_R2_opt', 'Mean_Delta_R2',
-        'Excellent_%', 'Acceptable_%', 'Alert_%', 'Exec_Time_s'
-    ]
-    ws_ov.append(headers_ov)
-    for s in strategies_eval:
-        ws_ov.append([
-            s['Anchor_Strategy'], s['ES_Count'], s['Datasets_Covered'], s['Covered_Gs'], s['Coverage_%'],
-            s['Variance_%'], _na(s['Mean_R2_full']), _na(s['Mean_R2_opt']), _na(s['Mean_Delta_R2']),
-            _na(s['Excellent_%']), _na(s['Acceptable_%']), _na(s['Alert_%']), s['Exec_Time_s']
-        ])
-    wb_anc.save(anchor_xlsx_path)
-    log("Generated deliverable: Anchor_Strategies_Comparison.xlsx", 0.70)
+    # Export Anchor_Strategies_Comparison.xlsx ONLY when benchmarking all 5 strategies
+    anchor_xlsx_path = None
+    if run_all_strategies:
+        anchor_xlsx_path = os.path.join(output_dir, "Anchor_Strategies_Comparison.xlsx")
+        wb_anc = openpyxl.Workbook()
+        ws_ov = wb_anc.active
+        ws_ov.title = "Anchor_Strategies_Overview"
+        headers_ov = [
+            'Anchor_Strategy', 'ES_Count', 'Datasets_Covered', 'Covered_Gs', 'Coverage_%',
+            'Variance_%', 'Mean_R2_full', 'Mean_R2_opt', 'Mean_Delta_R2',
+            'Excellent_%', 'Acceptable_%', 'Alert_%', 'Exec_Time_s'
+        ]
+        ws_ov.append(headers_ov)
+        for s in strategies_eval:
+            ws_ov.append([
+                s['Anchor_Strategy'], s['ES_Count'], s['Datasets_Covered'], s['Covered_Gs'], s['Coverage_%'],
+                s['Variance_%'], _na(s['Mean_R2_full']), _na(s['Mean_R2_opt']), _na(s['Mean_Delta_R2']),
+                _na(s['Excellent_%']), _na(s['Acceptable_%']), _na(s['Alert_%']), s['Exec_Time_s']
+            ])
+        wb_anc.save(anchor_xlsx_path)
+        log("Generated optional benchmark deliverable: Anchor_Strategies_Comparison.xlsx", 0.70)
 
     # Attach statistically significant longer extensions (L > L_core) for each selected ES
     # without altering the minimal 1-to-1 Greedy Set Cover assignments.
@@ -2237,31 +1877,54 @@ def run_user_pipeline(
     ws_sum.append(['Mean Delta R2 Compression Loss', _na(target_strat['Mean_Delta_R2'])])
     ws_sum.append(['High Fidelity Datasets (<0.05 Delta R2)', _na(target_strat['Excellent_%'], '%')])
 
-    # Sheet 2: Optimal_ES_SetCover
+    # Sheet 2: Optimal_ES_SetCover (single-pass construction for Excel + GUI DataFrame)
     ws_opt = wb.create_sheet(title='Optimal_ES_SetCover')
     ws_opt.append(headers_es)
-    cum_g_local = 0
-    cum_var_local = 0.0
+    es_preview_rows = []
+    cum_g = 0
+    cum_var = 0.0
     for rk, es in enumerate(target_strat['selected'], 1):
-        cum_g_local += len(es['new_g'])
-        cum_var_local += es['var_gain']
+        cum_g += len(es['new_g'])
+        cum_var += es['var_gain']
         d_cnt = sum(1 for gi in es['new_g'] if target_strat['g_assignment'][gi][1][0] == '+')
         i_cnt = sum(1 for gi in es['new_g'] if target_strat['g_assignment'][gi][1][0] == '-')
         ds_cnt = len(set(g_data[gi]['roi'] for gi in es['new_g']))
+        cov_pct_val = (cum_g / total_g * 100.0) if total_g > 0 else 0.0
+        var_pct_val = (cum_var / total_available_var * 100.0) if total_available_var > 0 else 0.0
+        ext_sum = es.get('longer_ext_summary', '0')
+        top_ext = es.get('top_longer_ext', '-')
         ws_opt.append([
             rk, es['lbl'], es['len'], len(es['new_g']), d_cnt, i_cnt,
-            cum_g_local, round(cum_g_local / total_g * 100, 2) if total_g > 0 else 0.0,
-            round(es['var_gain'], 4), round(cum_var_local / total_available_var * 100, 2) if total_available_var > 0 else 0.0,
+            cum_g, round(cov_pct_val, 2),
+            round(es['var_gain'], 4), round(var_pct_val, 2),
             ds_cnt, es['mean_fit_pct'], tuple_to_str(es['mod']),
-            es.get('longer_ext_summary', '0'), es.get('top_longer_ext', '-')
+            ext_sum, top_ext
         ])
+        es_preview_rows.append({
+            'Rank': rk,
+            'ES_ID': es['lbl'],
+            'Length': es['len'],
+            'New_Gs_Covered': len(es['new_g']),
+            'Direct (+)': d_cnt,
+            'Inverse (-)': i_cnt,
+            'Cumulative_Gs': cum_g,
+            'Coverage_%': f"{cov_pct_val:.1f}%",
+            'Variance_%': f"{var_pct_val:.1f}%",
+            'Mean_Fit_%': f"{es['mean_fit_pct']:.1f}%",
+            'Exact_Sign_Sequence': tuple_to_str(es['mod'], max_items=25),
+            'Longer_Extensions': ext_sum,
+            'Top_Longer_Extension': top_ext
+        })
 
-    # Sheet 3: ES_Conflict_Free_Matrix (Direct reflection of algorithm's 1-to-1 Best-Fit assignments)
+    # Sheet 3: ES_Conflict_Free_Matrix (single-pass construction for Excel + GUI DataFrame)
     ws_mat = wb.create_sheet(title='ES_Conflict_Free_Matrix')
     mat_cols = ['Dataset', 'Cells_or_Observations', 'Total_G'] + [es['lbl'] for es in target_strat['selected']]
     ws_mat.append(mat_cols)
+    mat_rows = []
     for r_id, s in roi_info.items():
-        row = [r_id, s['n_cells'], len([g for g in g_data if g['roi'] == r_id])]
+        n_sample_g = sum(1 for g in g_data if g['roi'] == r_id)
+        row = [r_id, s['n_cells'], n_sample_g]
+        row_dict = {'Dataset': r_id, 'Total_G': n_sample_g}
         for es in target_strat['selected']:
             cands = [gi for gi in es['new_g'] if g_data[gi]['roi'] == r_id]
             assert len(cands) <= 1, f"Invariant violation: ES {es['lbl']} assigned to >1 G in {r_id}"
@@ -2269,10 +1932,13 @@ def run_user_pipeline(
                 rep_gi = cands[0]
                 g_item = g_data[rep_gi]
                 orient = target_strat['g_assignment'][rep_gi][1][0]
-                row.append(f"G{g_item['g_num']}({orient})")
+                cell_val = f"G{g_item['g_num']}({orient})"
             else:
-                row.append("")
+                cell_val = ""
+            row.append(cell_val)
+            row_dict[es['lbl']] = cell_val
         ws_mat.append(row)
+        mat_rows.append(row_dict)
 
     # Sheet 4: Per_Dataset_Coverage_and_R2 (Strictly computed on identified representative G-vectors)
     ws_ds = wb.create_sheet(title='Per_Dataset_Coverage_and_R2')
@@ -2355,48 +2021,9 @@ def run_user_pipeline(
     wb.save(opt_es_result_path)
     log("Generated streamlined master deliverable: Optimal_ES_Result.xlsx (5 sheets)", 0.88)
 
-    # Prepare DataFrames for GUI preview & HTML report
-    es_preview_rows = []
-    cum_g = 0
-    cum_var = 0.0
-    for rk, es in enumerate(target_strat['selected'], 1):
-        cum_g += len(es['new_g'])
-        cum_var += es['var_gain']
-        d_cnt = sum(1 for gi in es['new_g'] if target_strat['g_assignment'][gi][1][0] == '+')
-        i_cnt = sum(1 for gi in es['new_g'] if target_strat['g_assignment'][gi][1][0] == '-')
-        es_preview_rows.append({
-            'Rank': rk,
-            'ES_ID': es['lbl'],
-            'Length': es['len'],
-            'New_Gs_Covered': len(es['new_g']),
-            'Direct (+)': d_cnt,
-            'Inverse (-)': i_cnt,
-            'Cumulative_Gs': cum_g,
-            'Coverage_%': f"{(cum_g / total_g * 100.0):.1f}%" if total_g > 0 else "0.0%",
-            'Variance_%': f"{(cum_var / total_available_var * 100.0):.1f}%" if total_available_var > 0 else "0.0%",
-            'Mean_Fit_%': f"{es['mean_fit_pct']:.1f}%",
-            'Exact_Sign_Sequence': tuple_to_str(es['mod'], max_items=25),
-            'Longer_Extensions': es.get('longer_ext_summary', '0'),
-            'Top_Longer_Extension': es.get('top_longer_ext', '-')
-        })
+    # Build DataFrames from single-pass preview rows
     df_es = pd.DataFrame(es_preview_rows)
-
-    mat_rows = []
-    for r_id, s in roi_info.items():
-        row_dict = {'Dataset': r_id, 'Total_G': len([g for g in g_data if g['roi'] == r_id])}
-        for es in target_strat['selected']:
-            lbl = es['lbl']
-            cands = [gi for gi in es['new_g'] if g_data[gi]['roi'] == r_id]
-            if cands:
-                rep_gi = cands[0]
-                g_item = g_data[rep_gi]
-                orient = target_strat['g_assignment'][rep_gi][1][0]
-                row_dict[lbl] = f"G{g_item['g_num']}({orient})"
-            else:
-                row_dict[lbl] = ""
-        mat_rows.append(row_dict)
     df_mat = pd.DataFrame(mat_rows)
-
     df_dataset = pd.DataFrame(dataset_preview_rows)
 
     anc_rows = []
@@ -2486,12 +2113,13 @@ def run_user_pipeline(
     summary['html_report_path'] = html_report_path
     log("Generated visual summary report: Analysis_Summary_Report.html", 0.94)
 
-    # 5. Create ZIP Bundle containing all deliverables
+    # 5. Create ZIP Bundle containing all active deliverables
     zip_bundle_path = os.path.join(output_dir, "Deliverables_Bundle.zip")
     with zipfile.ZipFile(zip_bundle_path, 'w', zipfile.ZIP_DEFLATED) as zf:
         zf.write(opt_es_result_path, arcname="Optimal_ES_Result.xlsx")
         zf.write(html_report_path, arcname="Analysis_Summary_Report.html")
-        zf.write(anchor_xlsx_path, arcname="Anchor_Strategies_Comparison.xlsx")
+        if anchor_xlsx_path and os.path.exists(anchor_xlsx_path):
+            zf.write(anchor_xlsx_path, arcname="Anchor_Strategies_Comparison.xlsx")
         zf.write(es_combinations_csv_path, arcname="ES_Combinations.csv")
     summary['zip_bundle_path'] = zip_bundle_path
     log(f"All deliverables generated in {summary['duration_sec']}s!", 1.00)

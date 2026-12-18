@@ -219,7 +219,7 @@ def test_run():
     _test_statistical_auto_params()
 
     print("\n1. Testing Pre-Flight Dataset Inspection (Geometric Elbow Tails)...")
-    eval_files = glob.glob('Data for algorithm evaluation/*/data.xlsx')
+    eval_files = glob.glob('Data/Evaluation_6_Samples/*/data.xlsx') or glob.glob('Data for algorithm evaluation/*/data.xlsx')
     if not eval_files:
         eval_files = ["Sample_Input_Template.xlsx"]
     pre_info = inspect_user_data(file_paths=eval_files, min_tail_pct=0.5, max_tail_pct=20.0)
@@ -334,11 +334,12 @@ def test_run():
     assert mat_cells == len(cov_g), f"Matrix cell count ({mat_cells}) != Covered G count ({len(cov_g)})!"
     print(f"   - Invariants PASSED: {len(es_sheet)} unique ES, {len(cov_g)}/{len(perg_sheet)} covered Gs (100% full containment, strict 1:1, r>=2, {mat_cells} matrix cells)")
 
-    wb_anc = openpyxl.load_workbook(anchors)
-    print("   - Anchor_Strategies_Comparison.xlsx sheets:", wb_anc.sheetnames)
-    assert wb_anc.sheetnames == ['Anchor_Strategies_Overview']
+    assert anchors is None, f"Anchor_Strategies_Comparison.xlsx should not be generated in default single-strategy mode, got {anchors}"
 
     assert os.path.exists(html_rep), "Analysis_Summary_Report.html missing"
+    with open(html_rep, "r", encoding="utf-8") as fh:
+        html_txt = fh.read()
+    assert "Anchor Strategies Benchmark Overview" not in html_txt, "Pointless 1-row Anchor section should be omitted from HTML report"
     assert os.path.exists(combos), "ES_Combinations.csv missing"
     assert os.path.exists(zip_bundle), "Deliverables_Bundle.zip missing"
     assert "<svg" in bar_svg_html, "Bar chart SVG missing"

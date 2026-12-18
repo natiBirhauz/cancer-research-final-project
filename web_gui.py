@@ -35,6 +35,8 @@ except Exception:
 from pipeline_engine import (
     inspect_user_data,
     run_user_pipeline,
+)
+from report_renderer import (
     generate_es_bar_chart_svg,
     generate_conflict_free_heatmap_html,
 )
@@ -476,9 +478,9 @@ def get_step1_guide_html(lang='en'):
                 שלב 1: איך המערכת עובדת? (הסבר ברור ופשוט של התהליך)
             </h2>
             <p style="font-size:0.96rem; line-height:1.7; color:#1E293B;">
-                מטרת המערכת היא למצוא <strong>דפוסי חלבונים או גנים שחוזרים על עצמם</strong> על פני דגימות רבות שעברו
-                ניתוח <strong>Surprisal Analysis (SA)</strong>. בכל דגימה יש סדרה של תהליכים ביולוגיים נפרדים
-                (וקטורי <strong>G1, G2, ..., Gk</strong>). המערכת מסננת את הסמנים הפעילים בכל תהליך, מאתרת אילו
+                מטרת המערכת היא למצוא <strong>דפוסי משתנים (חלבונים או גנים) שחוזרים על עצמם</strong> על פני דגימות רבות שעברו
+                ניתוח <strong>Surprisal Analysis (SA)</strong>. בכל דגימה יש סדרה של רכיבים בלתי תלויים
+                (וקטורי <strong>G1, G2, ..., Gk</strong>). המערכת מסננת את המשתנים הפעילים בכל רכיב, מאתרת אילו
                 צירופים מופיעים באופן אמיתי ולא במקרה, ובונה <strong>מילון מצומצם ונקי של חתימות (ES)</strong> שמאפשר
                 להשוות בין כל הדגימות בצורה אחידה.
             </p>
@@ -488,17 +490,17 @@ def get_step1_guide_html(lang='en'):
             <!-- פירוט ברור ופשוט של 6 השלבים: מה עושים ולמה -->
             <div style="margin:20px 0; border:1px solid #E2E8F0; border-radius:8px; padding:16px; background:#F8FAFC;">
                 <h3 style="margin:0 0 14px 0; font-size:1.1rem; color:#0F172A; border-bottom:1px solid #CBD5E1; padding-bottom:6px;">
-                    🔬 שלבי האלגוריתם — מה נעשה בכל שלב ולמה הוא נחוץ
+                    🔬 שלבי האלגוריתם - מה נעשה בכל שלב ולמה הוא נחוץ
                 </h3>
 
                 <div style="display:grid; grid-template-columns:1fr; gap:12px;">
                     <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                         <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#1E3A8A;">
-                            1. זיהוי הסמנים הפעילים בכל תהליך (מרפק גיאומטרי) וחישוב חשיבות התהליך
+                            1. זיהוי המשתנים הפעילים בכל רכיב (מרפק גיאומטרי) וחישוב משקל השונות
                         </h4>
                         <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
-                            <strong>מה נעשה:</strong> לכל וקטור G ממיינים את ערכי החלבונים מהנמוך לגבוה, מפרידים בין ערכים שליליים (<code>G-</code>) לחיוביים (<code>G+</code>), ומזהים את <strong>נקודת הברך (המרפק הגיאומטרי)</strong> — הנקודה שבה העקומה "נשברת" בחדות בין רעש רקע שקרוב לאפס לבין החלבונים הפעילים ביותר בקצוות ("הזנבות"). לכל וקטור מחושב גם משקל חשיבותו היחסית בדגימה: <code>w(g) = ||L||² / &Sigma;||L||²</code>.<br>
-                            <strong>למה זה שם:</strong> כך שומרים רק את החלבונים שבאמת מובילים את התהליך הביולוגי, ומאפשרים לגודל הזנב להתאים את עצמו אוטומטית לכל דגימה ולכל פאנל (מ-10 חלבונים ועד אלפי גנים).
+                            <strong>מה נעשה:</strong> לכל וקטור G ממיינים את הערכים מהנמוך לגבוה, מפרידים באפס בין ערכים שליליים (<code>G-</code>) לחיוביים (<code>G+</code>), ומזהים את <strong>נקודת הברך (המרפק הגיאומטרי)</strong>, שבה העקומה "נשברת" בחדות בין ערכי הרקע שקרובים לאפס לבין המשתנים הבולטים בקצוות ("הזנבות", בטווח 0.5%-20% בכל צד). לכל וקטור מחושב גם משקל השונות היחסי שלו בדגימה: <code>w(g) = ||L||² / &Sigma;||L||²</code>.<br>
+                            <strong>למה זה שם:</strong> כך שומרים רק את המשתנים שבאמת מובילים את הרכיב, וגודל הזנב מתאים את עצמו אוטומטית לכל דגימה ולכל פאנל (מ-10 משתנים ועד אלפים).
                         </p>
                     </div>
 
@@ -507,28 +509,28 @@ def get_step1_guide_html(lang='en'):
                             2. אחידות כיוון הסימנים (נרמול קנוני)
                         </h4>
                         <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
-                            <strong>מה נעשה:</strong> מסדרים את שמות החלבונים בכל חתימה לפי סדר אלפביתי; אם לחלבון הראשון יש סימן שלילי (<code>-</code>), הופכים את כל הסימנים בחתימה.<br>
-                            <strong>למה זה שם:</strong> בפירוק מתמטי של SA מתקיים <code>G &times; Lᵀ = (-G) &times; (-L)ᵀ</code> — כלומר חתימה <code>A(+) B(-)</code> והיפוכה <code>A(-) B(+)</code> מייצגות בדיוק את אותו קשר ביולוגי (רק בכיוון הפוך). האחידות מבטיחה שהאלגוריתם יזהה אותן כחתימה אחת ולא יספור אותן פעמיים.
+                            <strong>מה נעשה:</strong> מסדרים את שמות המשתנים בכל חתימה לפי סדר אלפביתי; אם למשתנה הראשון יש סימן שלילי (<code>-</code>), הופכים את כל הסימנים בחתימה.<br>
+                            <strong>למה זה שם:</strong> בפירוק מתמטי של SA מתקיים <code>G &times; Lᵀ = (-G) &times; (-L)ᵀ</code>, כלומר חתימה <code>A(+) B(-)</code> והיפוכה <code>A(-) B(+)</code> מייצגות בדיוק את אותו הדפוס רק בכיוון הפוך. הנרמול מבטיח שהאלגוריתם יאחד אותן לחתימה אחת ולא יספור אותן פעמיים.
                         </p>
                     </div>
 
                     <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                         <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#0F766E;">
-                            3. קביעת אורך חתימה מינימלי ומקסימלי מונחית-דאטה (L<sub>min</sub> ו-L<sub>max</sub>)
+                            3. קביעת אורך חתימה מינימלי ומקסימלי לפי הדאטה (L<sub>min</sub> ו-L<sub>max</sub>)
                         </h4>
                         <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
-                            <strong>מה נעשה:</strong> עבור כל אורך אפשרי (2, 3, 4 וכו'), המערכת מחשבת מה הסיכוי שחתימה אקראית תתאים לגמרי לווקטור G בדגימה סתם במקרה, ובוחרת את האורך הקצר ביותר <code>L<sub>min</sub></code> שבו הסיכוי הזה קטן מרמת המובהקות <code>&alpha;<sub>L</sub></code> (ברירת מחדל 5%). האורך המקסימלי <code>L<sub>max</sub></code> נקבע לגודל הזנב הגדול ביותר בדאטה.<br>
+                            <strong>מה נעשה:</strong> עבור כל אורך אפשרי (2, 3, 4 וכו'), המערכת מחשבת מה הסיכוי שחתימה אקראית תתאים לגמרי לווקטור G בדגימה סתם במקרה, ובוחרת את האורך הקצר ביותר <code>L<sub>min</sub></code> שבו הסיכוי המרבי קטן מרמת המובהקות <code>&alpha;<sub>L</sub></code> (ברירת מחדל 5%). האורך המקסימלי <code>L<sub>max</sub></code> נקבע לגודל הזנב הגדול ביותר בדאטה.<br>
                             <strong>למה זה שם:</strong> חתימות קצרות מדי מופיעות במקרה גם בנתונים אקראיים; חישוב זה מבטיח שמתמקדים רק באורכים בעלי משמעות סטטיסטית אמיתית (ניתן גם להגדיר אורך ידנית).
                         </p>
                     </div>
 
                     <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                         <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#475569;">
-                            4. כריית חתימות מועמדות וסינון חזרתיות מובהקת לכל אורך (r<sub>min</sub>)
+                            4. כריית חתימות מועמדות וסינון חזרתיות מותנה לכל אורך (r<sub>min</sub>)
                         </h4>
                         <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
-                            <strong>מה נעשה:</strong> המנוע אוסף את כל החתימות האפשריות (בסריקה מלאה ומדויקת עד סף הצירופים, או בחיתוכים מהירים במערכי ענק של אלפי גנים). לאחר מכן, עבור <strong>כל אורך חתימה בנפרד</strong>, המערכת מחשבת בכמה דגימות חתימה אקראית הייתה צפויה להופיע במקרה (באמצעות <strong>התפלגות פואסון-בינומי</strong>) ומפעילה <strong>תיקון בונפרוני</strong> (חלוקת <code>&alpha;<sub>r</sub></code> במספר החתימות שנבדקו <code>M</code>) כדי לקבוע את סף החזרתיות המינימלי <code>r<sub>min</sub>(L)</code>.<br>
-                            <strong>למה זה שם:</strong> כשסורקים אלפי או מיליוני חתימות מועמדות, חלקן יחזרו בכמה דגימות סתם ממזל. הסינון הסטטיסטי דורש שחתימה תחזור יותר ממה שצפוי במקרה, ובמקביל מאפשר לחתימות ארוכות ונדירות יותר לעבור גם במספר דגימות נמוך יותר מחתימות קצרות.
+                            <strong>מה נעשה:</strong> המנוע אוסף את כל החתימות המועמדות (במנייה מלאה ומדויקת עד תקרת 3.5 מיליון צירופים, או בכריית חיתוכים מהירה במערכים גדולים). לאחר מכן, עבור <strong>כל אורך חתימה בנפרד</strong>, המערכת מחשבת בכמה דגימות חתימה אקראית צפויה להופיע במקרה (באמצעות <strong>התפלגות פואסון-בינומי מותנית</strong>, בהינתן שהחתימה הופיעה לפחות פעם אחת) ומפעילה <strong>תיקון בונפרוני</strong> (חלוקת <code>&alpha;<sub>r</sub></code> במספר המועמדים <code>M</code>) לקביעת הסף <code>r<sub>min</sub>(L)</code>.<br>
+                            <strong>למה זה שם:</strong> כשסורקים אלפי או מיליוני חתימות מועמדות, חלקן יחזרו בכמה דגימות סתם ממזל. הסינון הסטטיסטי חוסם רעש אקראי, ובמקביל מאפשר לחתימות ארוכות ונדירות לעבור גם במספר דגימות נמוך יותר מחתימות קצרות.
                         </p>
                     </div>
 
@@ -537,18 +539,18 @@ def get_step1_guide_html(lang='en'):
                             5. בחירת הסט המינימלי בהתאמה 1-ל-1 ובחירת הנציג המתאים ביותר (Best-Fit)
                         </h4>
                         <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
-                            <strong>מה נעשה:</strong> חתימה מתאימה לווקטור G רק אם <strong>כל</strong> החלבונים שלה מופיעים בו במלואם ובאותו כיוון (ישר <code>+</code> או הפוך <code>-</code>), ללא ערבוב בין וקטורים שונים באותה דגימה. בכל צעד נבחרת החתימה שתורמת הכי הרבה לכיסוי ולשונות (<code>Score = [&Sigma; w(g)] &times; &radic;|דגימות חדשות|</code>). אם חתימה מתאימה לשני וקטורי G פנויים באותה דגימה, נבחר הווקטור שמתאים לה בצורה ההדוקה ביותר (<strong>Best-Fit</strong>: אחוז חפיפה גבוה ביותר ואנרגיית זנב תואמת). כל חתימה משויכת לכל היותר לווקטור אחד בכל דגימה, וכל וקטור משויך לחתימה אחת לכל היותר.<br>
-                            <strong>למה זה שם:</strong> וקטורי ה-G באותה דגימה הם תהליכים בלתי תלויים, ולכן התאמה חד-חד-ערכית (1-ל-1) מונעת כפילויות וסתירות ומייצרת מילון קומפקטי ונקי.
+                            <strong>מה נעשה:</strong> חתימה מתאימה לווקטור G רק בהכלה מלאה (100%) ובאותו כיוון (ישר <code>+</code> או הפוך <code>-</code>), ללא ערבוב בין וקטורים שונים באותה דגימה. בכל צעד נבחרת החתימה שממקסמת את הציון המשולב (<code>Score = [&Sigma; w(g)] &times; &radic;|דגימות חדשות|</code>) בעזרת עדכון מצטבר מהיר (Dirty-Set Heap). אם חתימה מתאימה לשני וקטורי G פנויים באותה דגימה, נבחר הווקטור בעל ההתאמה ההדוקה ביותר (<strong>Best-Fit</strong>). כל חתימה משויכת לכל היותר לווקטור אחד בכל דגימה, וכל וקטור משויך לחתימה אחת בלבד.<br>
+                            <strong>למה זה שם:</strong> וקטורי ה-G באותה דגימה הם רכיבים בלתי תלויים, ולכן התאמה חד-ערכית (1-ל-1) מונעת כפילויות וסתירות ומייצרת מילון קומפקטי ונקי.
                         </p>
                     </div>
 
                     <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                         <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#7C3AED;">
-                            6. מדידת איכות הכיסוי ודיוק השחזור (R²) על הווקטורים המייצגים בלבד
+                            6. מדידת כיסוי ודיוק שחזור (R²) על המייצגים בלבד והצמדת הרחבות ארוכות
                         </h4>
                         <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
-                            <strong>מה נעשה:</strong> בסיום האלגוריתם מחושבים אחוז הדגימות והווקטורים שכוסו, אחוז השונות הביולוגית שנתפסה, ומדד השחזור <code>R²</code> — אך ורק לפי הווקטורים המייצגים שהוקצו בפועל (אם הועלו טבלאות זנבות ללא מטריצת <code>L</code>, מוצג <code>N/A</code>).<br>
-                            <strong>למה זה שם:</strong> כדי לתת תמונה אמינה ומדויקת של כמה מהמידע המקורי נשמר לאחר הצמצום לסט החתימות שנבחר.
+                            <strong>מה נעשה:</strong> בסיום האלגוריתם מחושבים אחוז הדגימות והווקטורים שכוסו, אחוז השונות שנתפסה ומדד השחזור <code>R²</code>, אך ורק לפי הווקטורים המייצגים שהוקצו בפועל (אם הועלו טבלאות זנבות ללא מטריצת <code>L</code>, מוצג <code>N/A</code>). בנוסף מוצמדות לכל חתימת ליבה גם ההרחבות הארוכות המובהקות שלה (<code>Longer_Extensions</code>).<br>
+                            <strong>למה זה שם:</strong> כדי לתת מדידה הוגנת של כמה מהמידע המקורי נשמר לאחר הצמצום, בלי להסתיר דפוסים ארוכים יותר שקיימים בחלק מהדגימות.
                         </p>
                     </div>
                 </div>
@@ -561,22 +563,22 @@ def get_step1_guide_html(lang='en'):
                 </h3>
                 <div style="display:grid; grid-template-columns:repeat(auto-fit, minmax(290px, 1fr)); gap:10px; font-size:0.86rem; line-height:1.55; color:#1E293B;">
                     <div style="background:#FFFFFF; border:1px solid #DBEAFE; border-radius:6px; padding:10px;">
-                        <strong>מרפק גיאומטרי (Geometric Elbow):</strong> שיטה למציאת "נקודת הברך" בעקומה ממוינת — היכן שערכי החלבונים קופצים בחדות מאזור הרקע (קרוב ל-0) אל הקצוות הפעילים.
+                        <strong>מרפק גיאומטרי (Geometric Elbow):</strong> שיטה למציאת "נקודת הברך" בעקומה ממוינת, שבה הערכים קופצים בחדות מאזור הרקע (קרוב ל-0) אל הקצוות הפעילים.
                     </div>
                     <div style="background:#FFFFFF; border:1px solid #DBEAFE; border-radius:6px; padding:10px;">
-                        <strong>התפלגות פואסון-בינומי (Poisson-Binomial):</strong> חישוב מדויק של הסיכוי שמאורע יקרה לפחות <em>r</em> פעמים על פני דגימות שונות, גם כשלכל דגימה יש סיכוי מקרי מעט שונה (כמו הטלת מטבעות שלכל אחד סיכוי אחר ל"עץ").
+                        <strong>התפלגות פואסון-בינומי מותנית (Conditional Poisson-Binomial):</strong> חישוב מדויק של הסיכוי שמאורע יקרה לפחות <em>r</em> פעמים על פני דגימות שונות בהינתן שהופיע לפחות פעם אחת, גם כשלכל דגימה סיכוי מקרי מעט שונה.
                     </div>
                     <div style="background:#FFFFFF; border:1px solid #DBEAFE; border-radius:6px; padding:10px;">
                         <strong>תיקון בונפרוני (Bonferroni &divide; M):</strong> כשבודקים אלפי או מיליוני חתימות במקביל, חלקן ייראו "טובות" סתם ממזל (כמו למלא מיליון כרטיסי לוטו). חלוקת רמת המובהקות <code>&alpha;</code> במספר הבדיקות <code>M</code> מעלה את הרף כדי לסנן צירופי מקרים.
                     </div>
                     <div style="background:#FFFFFF; border:1px solid #DBEAFE; border-radius:6px; padding:10px;">
-                        <strong>אורתוגונליות והתאמה 1-ל-1:</strong> כל וקטור G בדגימה מתאר תהליך עצמאי. לכן חתימת ES משויכת לווקטור אחד בלבד בכל דגימה, וכל וקטור מקבל חתימה אחת בלבד — בלי לערבב חלבונים משני וקטורים שונים.
+                        <strong>אורתוגונליות והתאמה 1-ל-1:</strong> כל וקטור G בדגימה מתאר רכיב בלתי תלוי. לכן חתימת ES משויכת לווקטור אחד בלבד בכל דגימה, וכל וקטור מקבל חתימה אחת בלבד, בלי לערבב משתנים משני וקטורים שונים.
                     </div>
                     <div style="background:#FFFFFF; border:1px solid #DBEAFE; border-radius:6px; padding:10px;">
                         <strong>רמת מובהקות (&alpha;<sub>L</sub>, &alpha;<sub>r</sub>):</strong> הסיכוי המקסימלי לטעות שאנחנו מוכנים לקבל (ברירת מחדל <code>0.05</code> = 5%). ככל שהמספר קטן יותר, הסינון מחמיר יותר.
                     </div>
                     <div style="background:#FFFFFF; border:1px solid #DBEAFE; border-radius:6px; padding:10px;">
-                        <strong>מדד R² ואובדן דחיסה (&Delta;R²):</strong> <code>R²</code> מודד בין 0 ל-1 כמה טוב הדאטה משוחזר מהחתימות שנבחרו. <code>&Delta;R²</code> הוא ההפרש מול השחזור המלא — ככל שהוא קרוב יותר ל-0, הדחיסה איכותית יותר.
+                        <strong>מדד R² ואובדן דחיסה (&Delta;R²):</strong> <code>R²</code> מודד בין 0 ל-1 כמה טוב הדאטה משוחזר מהחתימות שנבחרו. <code>&Delta;R²</code> הוא ההפרש מול השחזור המלא, וככל שהוא קרוב יותר ל-0 הדחיסה איכותית יותר.
                     </div>
                 </div>
             </div>
@@ -656,11 +658,11 @@ def get_step1_guide_html(lang='en'):
 
                 <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                     <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#475569;">
-                        4. Candidate Mining &amp; Per-Length Statistical Recurrence Filtering (r<sub>min</sub>)
+                        4. Candidate Mining &amp; Conditional Per-Length Recurrence Filtering (r<sub>min</sub>)
                     </h4>
                     <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
-                        <strong>What it does:</strong> The engine mines all recurring candidates (exact combinatorial search up to the subset ceiling, or fast sign-consistent intersections on huge omics panels). Then, for <strong>each length separately</strong>, it calculates how many samples a random signature would match by luck (<strong>Poisson-Binomial distribution</strong>) and applies <strong>Bonferroni correction</strong> (dividing <code>&alpha;<sub>r</sub></code> by the number of tested candidates <code>M</code>) to set <code>r<sub>min</sub>(L)</code>.<br>
-                        <strong>Why it is here:</strong> When scanning thousands or millions of candidates, some repeat purely by luck. Per-length statistical filtering rejects random noise while allowing rare, longer signatures to qualify fairly.
+                        <strong>What it does:</strong> The engine mines recurring candidates (exact combinatorial search up to 3.5M subsets, or fast sign-consistent intersections on large panels). Then, for <strong>each length separately</strong>, it calculates chance recurrence using the <strong>conditional Poisson-Binomial distribution</strong> (given X &ge; 1) and applies <strong>Bonferroni correction</strong> (<code>&alpha;<sub>r</sub> / M</code>) to derive <code>r<sub>min</sub>(L)</code>.<br>
+                        <strong>Why it is here:</strong> When scanning thousands or millions of candidates, some repeat purely by luck. Per-length conditional filtering rejects random noise while allowing rare, longer signatures to qualify fairly.
                     </p>
                 </div>
 
@@ -669,18 +671,18 @@ def get_step1_guide_html(lang='en'):
                         5. Strict 1-to-1 Orthogonal Matching, Best-Fit Representative &amp; Greedy Set Cover
                     </h4>
                     <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
-                        <strong>What it does:</strong> A signature matches a G-vector only if <strong>100%</strong> of its markers appear in that single G-vector with consistent signs (all Direct <code>+</code> or all Inverse <code>-</code>). Each step chooses the signature maximizing <code>Score = [&Sigma; w(g)] &times; &radic;|New Samples|</code>. If a signature matches multiple free G-vectors in the same sample, the tightest match wins (<strong>Best-Fit</strong>: highest overlap ratio and tail energy alignment). Each signature claims at most one G-vector per sample, and each G-vector belongs to at most one signature.<br>
-                        <strong>Why it is here:</strong> G-vectors within a sample are independent biological processes; strict 1-to-1 assignment eliminates conflicts and builds a clean, compact signature dictionary.
+                        <strong>What it does:</strong> A signature matches a G-vector only if <strong>100%</strong> of its markers appear in that single G-vector with consistent signs (all Direct <code>+</code> or all Inverse <code>-</code>). Each step chooses the signature maximizing <code>Score = [&Sigma; w(g)] &times; &radic;|New Samples|</code> via an exact incremental Dirty-Set max-heap. If a signature matches multiple free G-vectors in the same sample, the tightest match wins (<strong>Best-Fit</strong>). Each signature claims at most one G-vector per sample, and each G-vector belongs to at most one signature.<br>
+                        <strong>Why it is here:</strong> G-vectors within a sample are independent components; strict 1-to-1 assignment eliminates conflicts and builds a clean, compact signature dictionary.
                     </p>
                 </div>
 
                 <div style="background:#FFFFFF; border:1px solid #E2E8F0; border-radius:6px; padding:12px;">
                     <h4 style="margin:0 0 4px 0; font-size:0.98rem; color:#7C3AED;">
-                        6. Representative-Only Quality &amp; Reconstruction Metrics (R²)
+                        6. Representative-Only Quality &amp; Reconstruction Metrics (R²) + Longer Extensions
                     </h4>
                     <p style="margin:0; font-size:0.89rem; line-height:1.65; color:#334155;">
-                        <strong>What it does:</strong> Sample coverage, explained variance, and reconstruction accuracy <code>R²</code> are computed strictly from the representative G-vectors actually assigned by the solver (reporting <code>N/A</code> transparently if tail-only files without an <code>L</code>-matrix were uploaded).<br>
-                        <strong>Why it is here:</strong> Gives an honest, quantitative check of how faithfully the selected signatures capture the original data.
+                        <strong>What it does:</strong> Sample coverage, explained variance, and reconstruction accuracy <code>R²</code> are computed strictly from the representative G-vectors actually assigned by the solver (reporting <code>N/A</code> transparently if tail-only files without an <code>L</code>-matrix were uploaded). Statistically significant longer extensions (<code>L &gt; L_core</code>) are also attached to each selected ES.<br>
+                        <strong>Why it is here:</strong> Gives an honest, quantitative check of how faithfully the selected signatures capture the original data while surfacing deeper multi-marker patterns.
                     </p>
                 </div>
             </div>
@@ -1138,7 +1140,7 @@ def execute_pipeline_job(
             progress(pct, desc=msg)
 
     timestamp = time.strftime('%Y%m%d_%H%M%S')
-    output_run_dir = os.path.join('Docs', f"Run_{timestamp}")
+    output_run_dir = os.path.join('temp_gui_runs', f"Run_{timestamp}")
 
     try:
         summary, df_es, df_mat, df_dataset, df_anc = run_user_pipeline(
@@ -1448,12 +1450,12 @@ def build_app():
             data_note_en = (
                 "Optimal defaults applied: Auto L_min & r_min(L) (derived from your data), "
                 "alpha_L=0.05 & alpha_r=0.05 (5% false-positive rate), Bonferroni=ON (blocks chance repeats across M candidates), "
-                "Tails=0.5%-20% (lab Geometric Elbow bounds), Auto Mining (exact up to 3.5M subsets)."
+                "Tails=0.5%-20% (default Geometric Elbow bounds), Auto Mining (exact up to 3.5M subsets)."
             )
             data_note_he = (
                 "הוצבו ערכים אופטימליים: אורך וחזרתיות Auto (נגזרים סטטיסטית מהדאטה), "
                 "alpha_L=0.05 ו-alpha_r=0.05 (סף טעות 5%), בונפרוני פעיל (מסנן מקריות מול M מועמדים), "
-                "זנבות 0.5%-20% (גבולות מרפק המעבדה), וכרייה Auto (מדויקת עד 3.5M צירופים)."
+                "זנבות 0.5%-20% (גבולות המרפק הגיאומטרי), וכרייה Auto (מדויקת עד 3.5M צירופים)."
             )
             if uploaded_files:
                 file_list = [f.name if hasattr(f, 'name') else str(f) for f in (uploaded_files if isinstance(uploaded_files, list) else [uploaded_files])]

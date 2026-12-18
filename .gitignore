@@ -47,17 +47,18 @@ test_output_gui/
 *.docx
 *.html
 
-# Whitelist screenshots
-!Docs/screenshots/
-!Docs/screenshots/*.png
-
-# Specific Data Directories & Obsolete Folders
+# Specific Data Directories, Local Deliverables & Archive Folders
+Data/
+Submission/
+Reference/
+Archive/
 all patients (without isotope)/
 All_Tail_Proteins_Tables/
 Data for algorithm evaluation/
 Tails/
 Archive_Old_Project/
 Docs/Demo_Deliverables/
+Docs/Run_*/
 Evaluation_Results/
 
 # Legacy and Local Evaluation Scripts / Notes
